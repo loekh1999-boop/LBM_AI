@@ -1,7 +1,7 @@
 """Simulation driver: one step = collide -> apply boundaries -> stream."""
 import numpy as np
 
-from lbm import equilibrium, macros, stream
+from lbm import bgk_collide, equilibrium, macros, stream
 from boundaries import apply_periodic, apply_no_slip
 
 
@@ -10,8 +10,19 @@ class Simulation:
 
     def __init__(self, nx, ny, tau, force=None):
         """Init with rho = 1 at rest; force is an optional (2, ny, nx) body force."""
-        self.nx, self.ny, self.tau = nx, ny, tau
-        self.force = np.zeros((2, ny, nx)) if force is None else np.asarray(force, float)
+        if not (isinstance(nx, (int, np.integer)) and isinstance(ny, (int, np.integer))) \
+                or nx <= 0 or ny <= 0:
+            raise ValueError(f"nx and ny must be positive integers, got ({nx}, {ny})")
+        if not np.isscalar(tau) or tau <= 0.5:
+            raise ValueError(f"tau must be a scalar > 0.5 so nu = (tau - 0.5)/3 > 0, got {tau}")
+        self.nx, self.ny, self.tau = int(nx), int(ny), float(tau)
+        if force is None:
+            self.force = np.zeros((2, ny, nx))
+        else:
+            force = np.asarray(force, dtype=float)
+            if force.shape != (2, ny, nx):
+                raise ValueError(f"force must have shape (2, {ny}, {nx}), got {force.shape}")
+            self.force = force
         self.wall = np.zeros((ny, nx), dtype=bool)
         self.boundary = apply_no_slip
         self.f = equilibrium(np.ones((ny, nx)), np.zeros((2, ny, nx)))
@@ -19,10 +30,7 @@ class Simulation:
 
     def step(self):
         """One time step: BGK collide (with forcing), boundaries, stream."""
-        rho, u = macros(self.f)
-        u_eq = u + self.tau * self.force / rho
-        feq = equilibrium(rho, u_eq)
-        self.f_post = self.f - (self.f - feq) / self.tau
+        self.f_post = bgk_collide(self.f, self.tau, force=self.force)
         self.f_post = apply_periodic(self.f_post)
         self.f_post = self.boundary(self.f_post, self.wall)
         self.f = stream(self.f_post)
