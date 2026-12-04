@@ -50,6 +50,7 @@ analytic centerline velocity is `u_max = F H^2 / (8 nu)`.
   The constructor validates positive grid sizes, `tau > 0.5`, and the force
   shape `(2, ny, nx)`.
 - `main.py` — demo (see below).
+- `plot.py` — optional visualization script (see below).
 - `tests/test_lbm.py` — pytest suite (mass conservation, Poiseuille accuracy,
   free-slip, input validation), run in CI by `.github/workflows/tests.yml`.
 
@@ -68,6 +69,20 @@ python -m pytest -q
 ```
 
 CI runs the suite on Python 3.11/3.12/3.13 with a pinned NumPy.
+
+## Plots
+
+`plot.py` is an optional visualization script and is not part of the runtime
+dependencies (`requirements.txt` stays NumPy-only):
+
+```
+pip install matplotlib
+python plot.py
+```
+
+It reruns the demo and saves three figures: `flow_contour.png` (velocity
+magnitude over the full domain), `density_contour.png` (rho), and
+`velocity_profile.png` (centerline u_x line plot).
 
 ## Demo
 
