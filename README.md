@@ -122,6 +122,20 @@ from boundaries import BCs_free_slip
 sim.boundary = BCs_free_slip
 ```
 
+## Kelvin-Helmholtz demo
+
+`kelvin_helmholtz.py` runs a 2D Kelvin-Helmholtz instability in a fully periodic
+box (no walls, no body force): two counter-flowing streams
+`u_x(y) = u0 tanh((y - ny/2)/delta)` plus a small seed perturbation
+`u_y(x) = amplitude sin(2 pi x / nx)`, with `nx=ny=128`, `tau=0.6`, `u0=0.05`,
+for 10000 steps. It prints total mass (conserved), kinetic energy, enstrophy,
+max |u| (stays < 0.1) and max |u_y| (grows as the instability rolls up).
+
+```
+python kelvin_helmholtz.py
+python kelvin_helmholtz.py --plot   # also saves kh_vorticity_{start,mid,end}.png and kh_energy.png
+```
+
 ## License
 
 MIT (see `LICENSE`).
