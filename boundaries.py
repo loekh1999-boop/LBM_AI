@@ -16,11 +16,6 @@ def BCs_check_mask(f, mask):
     return mask
 
 
-def BCs_periodic(f):
-    """Periodic wrap-around; already implied by np.roll streaming, explicit no-op hook."""
-    return f
-
-
 def BCs_no_slip(f, mask):
     """Half-way bounce-back on solid nodes: f_i <- f_opp(i)."""
     mask = BCs_check_mask(f, mask)
@@ -30,8 +25,7 @@ def BCs_no_slip(f, mask):
 
 
 def BCs_free_slip(f, mask):
-    """Specular reflection on solid nodes; wall normal inferred from the mask.
-    """
+    """Specular reflection on solid nodes; wall normal inferred from the axis-aligned mask."""
     mask = BCs_check_mask(f, mask)
     g = f.copy()
     if np.all(mask == mask[:, :1]):  # constant along x -> y-normal (top/bottom) walls

@@ -18,11 +18,7 @@ def equilibrium(rho, u):
 
 
 def collision_operator_BGK(f, tau, force=None):
-    """BGK collision with optional body force: f <- f - (f - f_eq)/tau; nu = (tau - 0.5)/3.
-
-    Forcing uses the shifted equilibrium velocity u_eq = u + tau*F/rho, which is
-    first-order accurate in F and applied at every node, solid ones included.
-    """
+    """BGK collision f <- f - (f - f_eq)/tau, with optional force via shifted u_eq = u + tau*F/rho."""
     rho, u = macroscopic_observables(f)
     if force is not None:
         u = u + tau * np.asarray(force, dtype=float) / rho
