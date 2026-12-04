@@ -1,0 +1,31 @@
+"""Tests for the Kelvin-Helmholtz demo: initial condition, mass conservation, instability growth."""
+import numpy as np
+
+from kelvin_helmholtz import initial_velocity, run_case
+
+
+def test_initial_velocity_shape_and_low_mach():
+    """initial_velocity returns u of shape (2, ny, nx) with max |u| below the low-Mach limit."""
+    nx, ny = 128, 128
+    u0 = 0.05
+    u = initial_velocity(nx, ny, u0=u0, delta=ny / 25.0, amplitude=0.01 * u0)
+    assert u.shape == (2, ny, nx)
+    speed = np.sqrt(np.sum(u * u, axis=0))
+    assert speed.max() < 0.1
+
+
+def test_mass_conservation_periodic_kh():
+    """Total mass is conserved to ~1e-12 relative over a few hundred steps of the periodic KH setup."""
+    _, history = run_case(nx=64, ny=64, tau=0.6, u0=0.05, delta=64 / 25.0,
+                          amplitude=5e-4, steps=500, log_every=100)
+    mass0, mass1 = history["mass"][0], history["mass"][-1]
+    assert abs(mass1 - mass0) <= 1e-12 * mass0
+
+
+def test_instability_grows():
+    """On 128x128 with default parameters, max |u_y| grows by a clear factor after ~3000 steps."""
+    _, history = run_case(nx=128, ny=128, tau=0.6, u0=0.05, delta=128 / 25.0,
+                          amplitude=5e-4, steps=3000, log_every=500)
+    uy0, uy1 = history["uy_max"][0], history["uy_max"][-1]
+    assert history["u_max"][-1] < 0.1  # stays in the low-Mach regime
+    assert uy1 > 3.0 * uy0
