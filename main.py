@@ -6,9 +6,9 @@ import numpy as np
 from lbm import macroscopic_observables
 from simulation import Simulation
 
-NX, NY, TAU, RHO = 64, 32, 0.8, 1.0
+NX, NY, TAU, RHO = 64, 32, 0.5005, 1.0
 F_X = 1e-5  # body force per node in x (nu = 0.1 -> u_max ~ 0.011 < 0.05)
-N_STEPS = 5000
+N_STEPS = 50000
 
 
 def run_demo():
@@ -53,7 +53,7 @@ def save_plots(rho, u):
     print("saved flow_contour.png, density_contour.png, velocity_profile.png")
 
 
-def main(plot=False):
+def main(plot=True):
     """Run the channel Poiseuille demo, print final stats, optionally save plots."""
     sim, mass_start = run_demo()
     rho, u, u_max, mean_ux = sim.flow_observables()

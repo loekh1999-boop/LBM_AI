@@ -29,3 +29,13 @@ def test_instability_grows():
     uy0, uy1 = history["uy_max"][0], history["uy_max"][-1]
     assert history["u_max"][-1] < 0.1  # stays in the low-Mach regime
     assert uy1 > 3.0 * uy0
+
+
+def test_plot_snapshots_follow_interval_and_include_final_step():
+    """Velocity and vorticity snapshots are captured every interval and at a partial final step."""
+    _, history = run_case(nx=16, ny=16, tau=0.6, steps=11, log_every=4, plot_every=5)
+
+    assert history["plot_step"] == [0, 5, 10, 11]
+    assert len(history["velocity"]) == len(history["vorticity"]) == 4
+    assert all(velocity.shape == (2, 16, 16) for velocity in history["velocity"])
+    assert all(omega.shape == (16, 16) for omega in history["vorticity"])

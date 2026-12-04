@@ -8,7 +8,7 @@ from simulation import Simulation
 
 NX, NY, TAU, RHO = 128, 128, 0.6, 1.0
 U0 = 0.05           # stream speed; Mach ~ 0.087 < 0.1
-N_STEPS, LOG_EVERY = 10000, 500
+N_STEPS, LOG_EVERY, PLOT_EVERY = 10000, 500, 1000
 
 
 def initial_velocity(nx, ny, u0, delta, amplitude):
@@ -42,21 +42,24 @@ def diagnostics(sim):
 
 
 def run_case(nx=NX, ny=NY, tau=TAU, u0=U0, delta=None, amplitude=None,
-             steps=N_STEPS, log_every=LOG_EVERY, rho=RHO):
+             steps=N_STEPS, log_every=LOG_EVERY, rho=RHO, plot_every=PLOT_EVERY):
     """Run the periodic Kelvin-Helmholtz case; return (sim, history).
 
-    history is a dict of lists (step, mass, ke, enstrophy, u_max, uy_max) plus
-    vorticity snapshots (vort_step, vorticity) recorded every log_every steps.
+    history contains diagnostic values at log/plot steps and velocity/vorticity
+    snapshots at step 0, every plot_every steps, and the final step.
     """
+    if not isinstance(plot_every, (int, np.integer)) or plot_every <= 0:
+        raise ValueError(f"plot_every must be a positive integer, got {plot_every}")
     if delta is None:
-        delta = ny / 25.0
+        delta = ny / 12.0
     if amplitude is None:
         amplitude = 0.01 * u0
     sim = Simulation(nx, ny, tau, rho=rho)
     sim.f = equilibrium(rho, initial_velocity(nx, ny, u0, delta, amplitude))
 
     history = {"step": [], "mass": [], "ke": [], "enstrophy": [],
-               "u_max": [], "uy_max": [], "vort_step": [], "vorticity": []}
+               "u_max": [], "uy_max": [], "plot_step": [],
+               "velocity": [], "vorticity": []}
 
     def record(step):
         mass, ke, enstrophy, u_max, uy_max = diagnostics(sim)
@@ -67,8 +70,10 @@ def run_case(nx=NX, ny=NY, tau=TAU, u0=U0, delta=None, amplitude=None,
         history["enstrophy"].append(enstrophy)
         history["u_max"].append(u_max)
         history["uy_max"].append(uy_max)
-        history["vort_step"].append(step)
-        history["vorticity"].append(vorticity(u))
+        if step == 0 or step % plot_every == 0 or step == steps:
+            history["plot_step"].append(step)
+            history["velocity"].append(u.copy())
+            history["vorticity"].append(vorticity(u))
         print(f"step {step:6d} : mass {mass:.10f}  KE {ke:.6e}  enstrophy {enstrophy:.6e}  "
               f"max|u| {u_max:.6f}  max|u_y| {uy_max:.6e}")
 
@@ -79,47 +84,55 @@ def run_case(nx=NX, ny=NY, tau=TAU, u0=U0, delta=None, amplitude=None,
     record(0)
     for step in range(1, steps + 1):
         sim.step()
-        if step % log_every == 0 or step == steps:
+        if step % log_every == 0 or step % plot_every == 0 or step == steps:
             record(step)
     return sim, history
 
 
 def save_plots(history):
-    """Save vorticity snapshots (start/mid/end) and a KE/enstrophy time series (optional matplotlib dep)."""
+    """Save vorticity, x/y velocity, and energy plots at each recorded snapshot."""
     import matplotlib
     matplotlib.use("Agg")  # headless: save files instead of showing a window
     import matplotlib.pyplot as plt
 
     ny, nx = history["vorticity"][0].shape
     x, y = np.meshgrid(np.arange(nx), np.arange(ny))
-    names = ["kh_vorticity_start.png", "kh_vorticity_mid.png", "kh_vorticity_end.png"]
-    picks = [0, len(history["vorticity"]) // 2, -1]
-    for name, idx in zip(names, picks):
-        omega = history["vorticity"][idx]
-        step = history["vort_step"][idx]
-        fig, ax = plt.subplots(figsize=(6, 5))
-        cs = ax.contourf(x, y, omega, levels=20, cmap="RdBu_r")
-        fig.colorbar(cs, ax=ax, label="omega")
-        ax.set(title=f"Vorticity at step {step}", xlabel="x", ylabel="y")
-        fig.savefig(name, dpi=150, bbox_inches="tight")
+    for idx, step in enumerate(history["plot_step"]):
+        suffix = f"_{step}.png"
+        fields = (
+            ("vorticity", history["vorticity"][idx], "omega", "RdBu_r"),
+            ("velocity_x", history["velocity"][idx][0], "u_x", "coolwarm"),
+            ("velocity_y", history["velocity"][idx][1], "u_y", "coolwarm"),
+        )
+        for name, field, label, cmap in fields:
+            fig, ax = plt.subplots(figsize=(6, 5))
+            cs = ax.contourf(x, y, field, levels=20, cmap=cmap)
+            fig.colorbar(cs, ax=ax, label=label)
+            ax.set(title=f"{label} at step {step}", xlabel="x", ylabel="y")
+            fig.savefig(f"kh_{name}{suffix}", dpi=150, bbox_inches="tight")
+            plt.close(fig)
+
+        steps = np.asarray(history["step"])
+        included = steps <= step
+        fig, ax = plt.subplots(figsize=(7, 4))
+        ax.plot(steps[included], np.asarray(history["ke"])[included],
+                label="kinetic energy")
+        ax.plot(steps[included], np.asarray(history["enstrophy"])[included],
+                label="enstrophy")
+        ax.set(title=f"Kelvin-Helmholtz growth through step {step}",
+               xlabel="step", ylabel="")
+        ax.legend()
+        ax.grid(True)
+        fig.savefig(f"kh_energy{suffix}", dpi=150, bbox_inches="tight")
         plt.close(fig)
 
-    fig, ax = plt.subplots(figsize=(7, 4))
-    steps = np.array(history["step"])
-    ax.plot(steps, history["ke"], label="kinetic energy")
-    ax.plot(steps, history["enstrophy"], label="enstrophy")
-    ax.set(title="Kelvin-Helmholtz growth", xlabel="step", ylabel="")
-    ax.legend()
-    ax.grid(True)
-    fig.savefig("kh_energy.png", dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-    print(f"saved {', '.join(names)}, kh_energy.png")
+    print(f"saved 4 plots for each of {len(history['plot_step'])} snapshots "
+          f"(steps {', '.join(map(str, history['plot_step']))})")
 
 
 def main(nx=NX, ny=NY, tau=TAU, u0=U0, delta=None, amplitude=None,
          steps=N_STEPS, log_every=LOG_EVERY, plot=False):
-    """Run the Kelvin-Helmholtz case, print final stats, optionally save plots."""
+    """Run the Kelvin-Helmholtz case and optionally save plots every 1000 steps."""
     sim, history = run_case(nx=nx, ny=ny, tau=tau, u0=u0, delta=delta,
                             amplitude=amplitude, steps=steps, log_every=log_every)
     mass0, mass1 = history["mass"][0], history["mass"][-1]
@@ -149,8 +162,8 @@ if __name__ == "__main__":
     parser.add_argument("--log-every", type=int, default=LOG_EVERY,
                         help="record and print diagnostics every N steps")
     parser.add_argument("--plot", action="store_true",
-                        help="additionally save kh_vorticity_{start,mid,end}.png and "
-                             "kh_energy.png (requires matplotlib)")
+                        help="save vorticity, x/y velocity, and energy plots every "
+                             "1000 steps (requires matplotlib)")
     args = parser.parse_args()
     main(nx=args.nx, ny=args.ny, tau=args.tau, u0=args.u0, delta=args.delta,
          amplitude=args.amplitude, steps=args.steps, log_every=args.log_every,
