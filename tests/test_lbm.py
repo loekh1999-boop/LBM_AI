@@ -39,7 +39,7 @@ def test_poiseuille_parabolic():
     nu = (tau - 0.5) / 3.0
     sim = make_channel(nx, ny, tau, f_x)
     sim.run(20000)
-    _, u, u_max, _ = sim.stats()
+    _, u, u_max, _ = sim.flow_observables()
     prof = u[0, :, nx // 2]
     a, _, _ = np.polyfit(np.arange(ny), prof, 2)
     resid = prof - np.polyval(np.polyfit(np.arange(ny), prof, 2), np.arange(ny))
@@ -53,7 +53,7 @@ def test_free_slip_produces_slip():
     """Free-slip walls give a plug-like (slipping) profile instead of no-slip."""
     sim = make_channel(32, 16, 0.8, 1e-5, boundary=BCs_free_slip)
     sim.run(2000)
-    _, u, _, _ = sim.stats()
+    _, u, _, _ = sim.flow_observables()
     prof = u[0, 1:-1, 16]  # u_x over fluid rows only
     assert prof.min() > 0.9 * prof.max()  # nearly uniform -> wall slip
 

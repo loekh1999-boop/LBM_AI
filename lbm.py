@@ -17,7 +17,7 @@ def equilibrium(rho, u):
     return w[:, None, None] * rho * (1.0 + 3.0 * cu + 4.5 * cu ** 2 - 1.5 * usq)
 
 
-def BGK_collision_operator(f, tau, force=None):
+def collision_operator_BGK(f, tau, force=None):
     """BGK collision with optional body force: f <- f - (f - f_eq)/tau; nu = (tau - 0.5)/3.
 
     Forcing uses the shifted equilibrium velocity u_eq = u + tau*F/rho, which is

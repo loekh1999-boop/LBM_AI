@@ -20,7 +20,7 @@ def main():
 
     mass_start = macroscopic_observables(sim.f)[0].sum()
     sim.run(N_STEPS)
-    rho, u, u_max, mean_ux = sim.stats()
+    rho, u, u_max, mean_ux = sim.flow_observables()
     mass_end = rho.sum()
 
     centerline = u[0, :, NX // 2]  # u_x profile along the channel centerline
@@ -34,7 +34,6 @@ def main():
     print("u_x profile along centerline (y : u_x):")
     for y in range(NY):
         print(f"  {y:2d} : {centerline[y]: .6f}")
-
 
 if __name__ == "__main__":
     main()

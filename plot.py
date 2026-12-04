@@ -20,9 +20,8 @@ def run_demo():
     sim.wall[0, :] = True
     sim.wall[-1, :] = True
     sim.run(N_STEPS)
-    rho, u, _, _ = sim.stats()
+    rho, u, _, _ = sim.flow_observables()
     return rho, u
-
 
 def main():
     """Plot velocity contour, density contour, and the centerline velocity line."""
@@ -49,7 +48,6 @@ def main():
     fig.savefig("velocity_profile.png", dpi=150, bbox_inches="tight")
 
     print("saved flow_contour.png, density_contour.png, velocity_profile.png")
-
 
 if __name__ == "__main__":
     main()

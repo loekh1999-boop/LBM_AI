@@ -1,7 +1,7 @@
 """Simulation driver: one step = collide -> apply boundaries -> stream."""
 import numpy as np
 
-from lbm import BGK_collision_operator, equilibrium, macroscopic_observables, streaming_operator
+from lbm import collision_operator_BGK, equilibrium, macroscopic_observables, streaming_operator
 from boundaries import BCs_periodic, BCs_no_slip
 
 
@@ -30,7 +30,7 @@ class Simulation:
 
     def step(self):
         """One time step: BGK collide (with forcing), boundaries, stream."""
-        self.f_post = BGK_collision_operator(self.f, self.tau, force=self.force)
+        self.f_post = collision_operator_BGK(self.f, self.tau, force=self.force)
         self.f_post = BCs_periodic(self.f_post)
         self.f_post = self.boundary(self.f_post, self.wall)
         self.f = streaming_operator(self.f_post)
@@ -40,7 +40,7 @@ class Simulation:
         for _ in range(n_steps):
             self.step()
 
-    def stats(self):
+    def flow_observables(self):
         """Return (rho, u, max |u|, mean u_x) of the current state."""
         rho, u = macroscopic_observables(self.f)
         speed = np.sqrt(np.sum(u * u, axis=0))
