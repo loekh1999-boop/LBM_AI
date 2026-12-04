@@ -17,19 +17,19 @@ def equilibrium(rho, u):
     return w[:, None, None] * rho * (1.0 + 3.0 * cu + 4.5 * cu ** 2 - 1.5 * usq)
 
 
-def bgk_collide(f, tau, force=None):
+def BGK_collision_operator(f, tau, force=None):
     """BGK collision with optional body force: f <- f - (f - f_eq)/tau; nu = (tau - 0.5)/3.
 
     Forcing uses the shifted equilibrium velocity u_eq = u + tau*F/rho, which is
     first-order accurate in F and applied at every node, solid ones included.
     """
-    rho, u = macros(f)
+    rho, u = macroscopic_observables(f)
     if force is not None:
         u = u + tau * np.asarray(force, dtype=float) / rho
     return f - (f - equilibrium(rho, u)) / tau
 
 
-def stream(f):
+def streaming_operator(f):
     """Stream each population along c_i with np.roll (periodic wrap-around)."""
     out = np.empty_like(f)
     for i in range(9):
@@ -37,7 +37,7 @@ def stream(f):
     return out
 
 
-def macros(f):
+def macroscopic_observables(f):
     """Macroscopic density and velocity: rho = sum f_i, u = sum f_i c_i / rho (u = 0 where rho = 0)."""
     rho = np.sum(f, axis=0)
     u = np.sum(f[:, None] * c[:, :, None, None], axis=0) / np.where(rho > 0.0, rho, 1.0)

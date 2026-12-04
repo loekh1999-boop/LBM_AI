@@ -1,8 +1,8 @@
 """Simulation driver: one step = collide -> apply boundaries -> stream."""
 import numpy as np
 
-from lbm import bgk_collide, equilibrium, macros, stream
-from boundaries import apply_periodic, apply_no_slip
+from lbm import BGK_collision_operator, equilibrium, macroscopic_observables, streaming_operator
+from boundaries import BCs_periodic, BCs_no_slip
 
 
 class Simulation:
@@ -24,16 +24,16 @@ class Simulation:
                 raise ValueError(f"force must have shape (2, {ny}, {nx}), got {force.shape}")
             self.force = force
         self.wall = np.zeros((ny, nx), dtype=bool)
-        self.boundary = apply_no_slip
+        self.boundary = BCs_no_slip  # default boundary condition
         self.f = equilibrium(np.ones((ny, nx)), np.zeros((2, ny, nx)))
         self.f_post = self.f.copy()
 
     def step(self):
         """One time step: BGK collide (with forcing), boundaries, stream."""
-        self.f_post = bgk_collide(self.f, self.tau, force=self.force)
-        self.f_post = apply_periodic(self.f_post)
+        self.f_post = BGK_collision_operator(self.f, self.tau, force=self.force)
+        self.f_post = BCs_periodic(self.f_post)
         self.f_post = self.boundary(self.f_post, self.wall)
-        self.f = stream(self.f_post)
+        self.f = streaming_operator(self.f_post)
 
     def run(self, n_steps):
         """Advance the simulation by n_steps time steps."""
@@ -42,6 +42,6 @@ class Simulation:
 
     def stats(self):
         """Return (rho, u, max |u|, mean u_x) of the current state."""
-        rho, u = macros(self.f)
+        rho, u = macroscopic_observables(self.f)
         speed = np.sqrt(np.sum(u * u, axis=0))
         return rho, u, float(np.max(speed)), float(np.mean(u[0]))

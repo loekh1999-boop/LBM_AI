@@ -8,7 +8,7 @@ _Y_SWAP = {2: 4, 4: 2, 5: 8, 8: 5, 6: 7, 7: 6}
 _X_SWAP = {1: 3, 3: 1, 5: 6, 6: 5, 7: 8, 8: 7}
 
 
-def _check_mask(f, mask):
+def BCs_check_mask(f, mask):
     """Return mask as a boolean array, requiring it to match the spatial shape of f."""
     mask = np.asarray(mask, dtype=bool)
     if mask.shape != f.shape[1:]:
@@ -16,26 +16,23 @@ def _check_mask(f, mask):
     return mask
 
 
-def apply_periodic(f):
+def BCs_periodic(f):
     """Periodic wrap-around; already implied by np.roll streaming, explicit no-op hook."""
     return f
 
 
-def apply_no_slip(f, mask):
+def BCs_no_slip(f, mask):
     """Half-way bounce-back on solid nodes: f_i <- f_opp(i)."""
-    mask = _check_mask(f, mask)
+    mask = BCs_check_mask(f, mask)
     g = f.copy()
     g[:, mask] = f[opp][:, mask]
     return g
 
 
-def apply_free_slip(f, mask):
+def BCs_free_slip(f, mask):
     """Specular reflection on solid nodes; wall normal inferred from the mask.
-
-    The mask must be axis-aligned (constant along x for top/bottom walls or along
-    y for left/right walls); raises ValueError otherwise.
     """
-    mask = _check_mask(f, mask)
+    mask = BCs_check_mask(f, mask)
     g = f.copy()
     if np.all(mask == mask[:, :1]):  # constant along x -> y-normal (top/bottom) walls
         swaps = _Y_SWAP

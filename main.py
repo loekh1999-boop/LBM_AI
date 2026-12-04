@@ -1,7 +1,7 @@
 """Demo: 2D channel Poiseuille flow (periodic in x, no-slip top/bottom, body force in x)."""
 import numpy as np
 
-from lbm import macros
+from lbm import macroscopic_observables
 from simulation import Simulation
 
 NX, NY, TAU = 64, 32, 0.8
@@ -18,7 +18,7 @@ def main():
     sim.wall[0, :] = True   # no-slip bottom wall
     sim.wall[-1, :] = True  # no-slip top wall
 
-    mass_start = macros(sim.f)[0].sum()
+    mass_start = macroscopic_observables(sim.f)[0].sum()
     sim.run(N_STEPS)
     rho, u, u_max, mean_ux = sim.stats()
     mass_end = rho.sum()
