@@ -40,7 +40,7 @@ def diagnostics(sim):
 
 
 def finalize(sim, history, snapshots, cfg, outdir):
-    """Compare against the analytic centerline velocity and save contour/profile PNGs."""
+    """Compare against the analytic centerline velocity and save field/profile PNGs."""
     from .. import plotting
 
     rho, u, u_max, mean_ux = sim.flow_observables()
@@ -49,9 +49,9 @@ def finalize(sim, history, snapshots, cfg, outdir):
     print(f"analytic centerline u_max = F*H^2/(8*nu) = {u_analytic:.6f} "
           f"(measured {u_max:.6f}, H = {H}, nu = {sim.nu:.6f})")
     speed = np.sqrt(np.sum(u * u, axis=0))
-    plotting.save_contour(speed, os.path.join(outdir, "flow_contour.png"),
+    plotting.save_heatmap(speed, os.path.join(outdir, "flow_contour.png"),
                           "Velocity magnitude, full domain", "|u|")
-    plotting.save_contour(rho, os.path.join(outdir, "density_contour.png"),
+    plotting.save_heatmap(rho, os.path.join(outdir, "density_contour.png"),
                           "Density, full domain", "rho", cmap="plasma")
     plotting.save_profile(np.arange(cfg.ny), u[0, :, cfg.nx // 2],
                           os.path.join(outdir, "velocity_profile.png"),

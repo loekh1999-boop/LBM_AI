@@ -76,7 +76,7 @@ def snapshot(sim):
 
 
 def finalize(sim, history, snapshots, cfg, outdir):
-    """Save vorticity/u_x/u_y contour PNGs per snapshot plus the KE/enstrophy history plot."""
+    """Save cell-colored vorticity/u_x/u_y PNGs plus the KE/enstrophy history plot."""
     from .. import plotting
 
     steps = snapshots["step"]
@@ -86,10 +86,10 @@ def finalize(sim, history, snapshots, cfg, outdir):
             ("velocity_x", snapshots["velocity"][idx][0], "u_x", "coolwarm"),
             ("velocity_y", snapshots["velocity"][idx][1], "u_y", "coolwarm"),
         ):
-            plotting.save_contour(field, os.path.join(outdir, f"kh_{name}_{step}.png"),
+            plotting.save_heatmap(field, os.path.join(outdir, f"kh_{name}_{step}.png"),
                                   f"{label} at step {step}", label, cmap=cmap)
     plotting.save_history(history, ["ke", "enstrophy"],
                           os.path.join(outdir, "kh_energy.png"),
                           "Kelvin-Helmholtz growth")
-    print(f"saved 3 contour PNGs for each of {len(steps)} snapshots "
+    print(f"saved 3 cell-colored field PNGs for each of {len(steps)} snapshots "
           f"(steps {', '.join(str(int(s)) for s in steps)}) and kh_energy.png in {outdir}")
