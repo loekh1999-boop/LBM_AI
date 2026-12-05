@@ -4,19 +4,25 @@ with the headless Agg backend inside each function (only needed with --plot)."""
 import numpy as np
 
 
-def save_contour(field, path, title, label, cmap="viridis", levels=20):
-    """Save a filled-contour PNG of a (ny, nx) field."""
+def save_heatmap(field, path, title, label, cmap="viridis"):
+    """Save a cell-colored PNG of a (ny, nx) field."""
     import matplotlib
     matplotlib.use("Agg")  # headless: save files instead of showing a window
     import matplotlib.pyplot as plt
 
     field = np.asarray(field)
     ny, nx = field.shape
-    x, y = np.meshgrid(np.arange(nx), np.arange(ny))
     fig, ax = plt.subplots(figsize=(6, 5))
-    cs = ax.contourf(x, y, field, levels=levels, cmap=cmap)
-    fig.colorbar(cs, ax=ax, label=label)
+    mesh = ax.pcolormesh(
+        np.arange(nx + 1) - 0.5,
+        np.arange(ny + 1) - 0.5,
+        field,
+        shading="flat",
+        cmap=cmap,
+    )
+    fig.colorbar(mesh, ax=ax, label=label)
     ax.set(title=title, xlabel="x", ylabel="y")
+    ax.set_aspect("equal")
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
