@@ -1,14 +1,25 @@
 """Generic plot helpers. matplotlib is an optional dependency, imported lazily
-with the headless Agg backend inside each function (only needed with --plot)."""
+with the headless Agg backend by _pyplot() (only needed with --plot)."""
 
 import numpy as np
+
+_plt = None
+
+
+def _pyplot():
+    """Lazily import matplotlib.pyplot with the headless Agg backend, once per process."""
+    global _plt
+    if _plt is None:
+        import matplotlib
+        matplotlib.use("Agg")  # headless: save files instead of showing a window
+        import matplotlib.pyplot as plt
+        _plt = plt
+    return _plt
 
 
 def save_heatmap(field, path, title, label, cmap="viridis"):
     """Save a cell-colored PNG of a (ny, nx) field."""
-    import matplotlib
-    matplotlib.use("Agg")  # headless: save files instead of showing a window
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     field = np.asarray(field)
     ny, nx = field.shape
@@ -29,9 +40,7 @@ def save_heatmap(field, path, title, label, cmap="viridis"):
 
 def save_profile(y_values, x_values, path, title, xlabel, ylabel):
     """Save a line-plot PNG of x_values against y_values (e.g. a centerline profile)."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     fig, ax = plt.subplots(figsize=(5, 4))
     ax.plot(x_values, y_values, "o-")
@@ -43,9 +52,7 @@ def save_profile(y_values, x_values, path, title, xlabel, ylabel):
 
 def save_history(history, keys, path, title, xlabel="step"):
     """Save a PNG plotting the given diagnostic keys of a history (list of row dicts) vs step."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     steps = [row["step"] for row in history]
     fig, ax = plt.subplots(figsize=(7, 4))

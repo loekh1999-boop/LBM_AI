@@ -1,7 +1,7 @@
 """Boundary conditions applied on boolean solid masks (shape (ny, nx))."""
 import numpy as np
 
-from .lbm import opp
+from .core import opp
 
 # Specular-reflection swap pairs: y-normal walls (top/bottom), x-normal walls.
 _Y_SWAP = {2: 4, 4: 2, 5: 8, 8: 5, 6: 7, 7: 6}

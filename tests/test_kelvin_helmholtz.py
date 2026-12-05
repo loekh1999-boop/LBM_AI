@@ -1,8 +1,9 @@
 """Tests for the Kelvin-Helmholtz case: initial condition, mass conservation, instability growth."""
 
 import numpy as np
+import pytest
 
-from lbm_ai.cases import kelvin_helmholtz
+from lbm_ai.cases import kelvin_helmholtz, turbulence
 from lbm_ai.runner import run_case
 
 
@@ -48,3 +49,24 @@ def test_snapshots_follow_interval_and_include_final_step(tmp_path):
     assert len(snapshots["velocity"]) == len(snapshots["vorticity"]) == 4
     assert all(velocity.shape == (2, 16, 16) for velocity in snapshots["velocity"])
     assert all(omega.shape == (16, 16) for omega in snapshots["vorticity"])
+
+
+@pytest.mark.parametrize("module", [kelvin_helmholtz, turbulence])
+def test_vorticity_matches_periodic_sinusoid_at_every_row(module):
+    """vorticity() uses periodic central differences: exact for a periodic sinusoid
+    at every row, including the y = 0 / y = ny-1 wrap seam."""
+    nx, ny = 32, 24
+    y = np.arange(ny)[:, None]          # (ny, 1)
+    x = np.arange(nx)[None, :]          # (1, nx)
+    a, b = 0.7, -0.4
+    u = np.empty((2, ny, nx))
+    u[0] = a * np.sin(2.0 * np.pi * y / ny)
+    u[1] = b * np.sin(2.0 * np.pi * x / nx)
+    # Exact periodic central difference of sin(k t): [sin(k(t+1)) - sin(k(t-1))]/2 = sin(k) cos(k t).
+    expected = (b * np.sin(2.0 * np.pi / nx) * np.cos(2.0 * np.pi * x / nx)
+                - a * np.sin(2.0 * np.pi / ny) * np.cos(2.0 * np.pi * y / ny))
+    omega = module.vorticity(u)
+    assert omega.shape == (ny, nx)
+    np.testing.assert_allclose(omega, expected, rtol=1e-12, atol=1e-15)
+    # The wrap seam rows specifically (one-sided np.gradient would fail here).
+    np.testing.assert_allclose(omega[[0, -1]], expected[[0, -1]], rtol=1e-12, atol=1e-15)

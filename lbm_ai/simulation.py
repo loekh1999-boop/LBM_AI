@@ -3,7 +3,7 @@ from typing import Callable
 
 import numpy as np
 
-from .lbm import collision_operator_BGK, equilibrium, macroscopic_observables, streaming_operator
+from .core import collision_operator_BGK, equilibrium, macroscopic_observables, streaming_operator
 from .boundaries import BCs_no_slip
 
 
@@ -40,7 +40,8 @@ class Simulation:
         return (self.tau - 0.5) / 3.0
 
     def initialize(self, rho, u):
-        """Set f = equilibrium(rho, u); rho and u may be scalars or fields (u of shape (2, ny, nx))."""
+        """Set f = equilibrium(rho, u); rho and u may be scalars or fields
+        (u of shape (2, ny, nx))."""
         self.f = equilibrium(rho, u)
 
     def step(self):

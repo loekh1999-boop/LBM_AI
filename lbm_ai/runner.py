@@ -1,5 +1,18 @@
-import csv, json, os, time
+"""Runner: executes a case module end-to-end and writes history, config, and
+snapshots to a fresh timestamped output directory."""
+import csv
+import json
+import os
+import time
+
 import numpy as np
+
+
+def _format_log_value(value):
+    """Format a logged history value: scientific notation for numbers, str() otherwise."""
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        return f"{value:.6e}"
+    return str(value)
 
 
 def _unique_outdir(base):
@@ -19,13 +32,13 @@ def run_case(case, cfg):
     outdir = _unique_outdir(cfg.outdir)
     snapshot_every = getattr(cfg, "snapshot_every", None)
     history, snapshots = [], {"step": []}
-    for step in list(range(0, cfg.steps + 1)):
+    for step in range(0, cfg.steps + 1):
         if step > 0:
             sim.step()                                # collide -> boundaries -> stream
         if step == 0 or step % cfg.log_every == 0 or step == cfg.steps:
             row = {"step": step, **case.diagnostics(sim)}
             history.append(row)
-            print("  ".join(f"{k}={v:.6e}" for k, v in row.items()))
+            print("  ".join(f"{k}={_format_log_value(v)}" for k, v in row.items()))
         if hasattr(case, "snapshot") and (step == 0 or step == cfg.steps
                                           or (snapshot_every and step % snapshot_every == 0)):
             snapshots["step"].append(step)

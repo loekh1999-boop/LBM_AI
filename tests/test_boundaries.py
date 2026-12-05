@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from lbm_ai.boundaries import BCs_check_mask, BCs_free_slip, BCs_no_slip
-from lbm_ai.lbm import opp
+from lbm_ai.core import opp
 
 
 def test_check_mask_wrong_shape_raises():
