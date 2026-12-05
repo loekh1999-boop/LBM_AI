@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from lbm import macroscopic_observables, opp
-from boundaries import BCs_free_slip, BCs_no_slip
-from simulation import Simulation
+from lbm_ai.lbm import macroscopic_observables, opp
+from lbm_ai.boundaries import BCs_free_slip, BCs_no_slip
+from lbm_ai.simulation import Simulation
 
 
 def make_channel(nx, ny, tau, f_x, rho=1.0):

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lbm-ai"
+version = "1.0.0"
+description = "Pure-NumPy 2D D2Q9 lattice Boltzmann framework with a case-based CLI runner"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+
+[project.scripts]
+lbm-run = "lbm_ai.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["lbm_ai*"]
