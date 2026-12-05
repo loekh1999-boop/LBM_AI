@@ -107,21 +107,6 @@ Every run writes its outputs to a fresh timestamped directory under
 `outputs/<case>/<YYYYmmdd-HHMMSS>/`. `pip install -e .` additionally provides
 the `lbm-run` console script (equivalent to `python run.py`).
 
-### Command migration (old -> new)
-
-| Old command | New command |
-| --- | --- |
-| `python main.py` | `python run.py poiseuille` |
-| `python main.py --plot` | `python run.py poiseuille --plot` |
-| `python kelvin_helmholtz.py` | `python run.py kelvin_helmholtz` |
-| `python kelvin_helmholtz.py --u0 0.06` | `python run.py kelvin_helmholtz --set u0=0.06` |
-| `python kelvin_helmholtz.py --plot` | `python run.py kelvin_helmholtz --plot` |
-| `python kelvin_helmholtz.py --nx 64 --steps 1000` | `python run.py kelvin_helmholtz --set nx=64 --set steps=1000` |
-
-Any `Config` field can be overridden with `--set KEY=VALUE`; `Optional`
-fields accept `none` (e.g. `--set delta=none`), and `--plot` is a flag, not
-a `--set` option.
-
 ## Add a new case
 
 1. Copy `lbm_ai/cases/poiseuille.py` to `lbm_ai/cases/my_case.py`, subclass
@@ -160,7 +145,7 @@ of the runtime dependencies (`requirements.txt` stays NumPy-only). Plots are
 saved with the headless Agg backend into the run's `outputs/` directory:
 
 ```
-python run.py poiseuille --plot          # flow_contour / density_contour / velocity_profile PNGs
+python run.py poiseuille --plot          # cell-colored flow/density fields + velocity_profile PNG
 python run.py kelvin_helmholtz --plot    # kh_{vorticity,velocity_x,velocity_y}_<step>.png + kh_energy.png
 ```
 
@@ -210,8 +195,10 @@ velocity/vorticity snapshots at step 0, every 1000 steps, and the final step.
 
 ```
 python run.py kelvin_helmholtz
-python run.py kelvin_helmholtz --plot   # also saves contour PNGs per snapshot + kh_energy.png
+python run.py kelvin_helmholtz --plot   # also saves cell-colored field PNGs per snapshot + kh_energy.png
 ```
+
+Field plots color each grid cell directly; profile and history plots remain line plots.
 
 ## License
 
