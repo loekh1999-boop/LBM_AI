@@ -1,0 +1,53 @@
+import argparse
+import dataclasses
+import types
+import typing
+
+from .cases import CASES
+
+
+def _coerce(hint, raw):
+    """Convert a --set string to the annotated type (bool/int/float/str/None/Optional)."""
+    origin = typing.get_origin(hint)
+    if origin is typing.Union or (hasattr(types, "UnionType") and origin is types.UnionType):
+        args = [a for a in typing.get_args(hint) if a is not type(None)]
+        if raw.lower() in ("none", "null"):
+            return None
+        return _coerce(args[0], raw) if args else raw
+    if hint is bool:
+        return raw.lower() in ("1", "true", "yes", "on")
+    if hint is int:
+        return int(raw)
+    if hint is float:
+        return float(raw)
+    return raw  # str and anything else
+
+
+def main():
+    p = argparse.ArgumentParser(prog="run.py")
+    p.add_argument("case", choices=sorted(CASES))
+    p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE")
+    p.add_argument("--plot", action="store_true")
+    args = p.parse_args()
+    case = CASES[args.case]
+    hints = typing.get_type_hints(case.Config)
+    fields = {f.name: f for f in dataclasses.fields(case.Config)}
+    overrides = {}
+    for item in args.overrides:
+        key, sep, value = item.partition("=")
+        if not sep:
+            p.error(f"invalid --set {item!r}: expected KEY=VALUE")
+        if key not in fields:
+            p.error(f"unknown option '{key}' for case '{args.case}'. Valid: {', '.join(fields)}")
+        if key == "plot":
+            p.error("use the --plot flag instead of --set plot=...")
+        try:
+            overrides[key] = _coerce(hints.get(key, str), value)
+        except ValueError:
+            p.error(f"invalid value {value!r} for option '{key}' of case '{args.case}'")
+    cfg = case.Config(**overrides, plot=args.plot)
+    case.main(cfg)
+
+
+if __name__ == "__main__":
+    main()

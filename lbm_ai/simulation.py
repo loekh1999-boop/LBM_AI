@@ -1,8 +1,8 @@
 """Simulation driver: one step = collide -> apply boundaries -> stream."""
 import numpy as np
 
-from lbm import collision_operator_BGK, equilibrium, macroscopic_observables, streaming_operator
-from boundaries import BCs_no_slip
+from .lbm import collision_operator_BGK, equilibrium, macroscopic_observables, streaming_operator
+from .boundaries import BCs_no_slip
 
 
 class Simulation:
