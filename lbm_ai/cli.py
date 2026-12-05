@@ -4,6 +4,7 @@ import types
 import typing
 
 from .cases import CASES
+from .runner import run_case
 
 
 def _coerce(hint, raw):
@@ -46,7 +47,7 @@ def main():
         except ValueError:
             p.error(f"invalid value {value!r} for option '{key}' of case '{args.case}'")
     cfg = case.Config(**overrides, plot=args.plot)
-    case.main(cfg)
+    run_case(case, cfg)
 
 
 if __name__ == "__main__":

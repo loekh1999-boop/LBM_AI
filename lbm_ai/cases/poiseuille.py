@@ -1,10 +1,11 @@
 """Case: 2D channel Poiseuille flow (periodic in x, no-slip top/bottom, body force in x)."""
 
+import os
 from dataclasses import dataclass
 
 import numpy as np
 
-from ..lbm import macroscopic_observables
+from ..boundaries import BCs_no_slip
 from ..simulation import Simulation
 from .base import CaseConfig
 
@@ -28,24 +29,31 @@ def build(cfg):
     sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho, force=force)
     sim.wall[0, :] = True   # no-slip bottom wall
     sim.wall[-1, :] = True  # no-slip top wall
+    sim.boundaries = [(sim.wall, BCs_no_slip)]  # the default, set explicitly for clarity
     return sim
 
 
-def main(cfg):
-    """Run the channel Poiseuille case from a Config and print progress/stats."""
-    sim = build(cfg)
-    mass_start = float(macroscopic_observables(sim.f)[0].sum())
-    for step in range(1, cfg.steps + 1):
-        sim.step()
-        if step % cfg.log_every == 0 or step == cfg.steps:
-            rho, u, u_max, mean_ux = sim.flow_observables()
-            print(f"step {step:6d} : mass {rho.sum():.10f}  max|u| {u_max:.6f}  "
-                  f"mean u_x {mean_ux:.6f}")
+def diagnostics(sim):
+    """Mass, max |u| and mean u_x of the current state."""
     rho, u, u_max, mean_ux = sim.flow_observables()
-    print(f"total mass start : {mass_start:.10f}")
-    print(f"total mass end   : {rho.sum():.10f}")
-    print(f"viscosity nu     : {sim.nu:.6f} (from tau = {sim.tau})")
-    print(f"max |u|          : {u_max:.6f}")
-    print(f"mean u_x         : {mean_ux:.6f}")
-    if cfg.plot:
-        print("plot output is wired up with the shared runner in a follow-up commit")
+    return {"mass": float(rho.sum()), "u_max": u_max, "mean_ux": mean_ux}
+
+
+def finalize(sim, history, snapshots, cfg, outdir):
+    """Compare against the analytic centerline velocity and save contour/profile PNGs."""
+    from .. import plotting
+
+    rho, u, u_max, mean_ux = sim.flow_observables()
+    H = cfg.ny  # half-way bounce-back: walls at y = -0.5 and y = ny - 0.5, so H = ny
+    u_analytic = cfg.force_x * H ** 2 / (8.0 * sim.nu)
+    print(f"analytic centerline u_max = F*H^2/(8*nu) = {u_analytic:.6f} "
+          f"(measured {u_max:.6f}, H = {H}, nu = {sim.nu:.6f})")
+    speed = np.sqrt(np.sum(u * u, axis=0))
+    plotting.save_contour(speed, os.path.join(outdir, "flow_contour.png"),
+                          "Velocity magnitude, full domain", "|u|")
+    plotting.save_contour(rho, os.path.join(outdir, "density_contour.png"),
+                          "Density, full domain", "rho", cmap="plasma")
+    plotting.save_profile(np.arange(cfg.ny), u[0, :, cfg.nx // 2],
+                          os.path.join(outdir, "velocity_profile.png"),
+                          "Centerline velocity u_x(y)", "u_x", "y")
+    print(f"saved flow_contour.png, density_contour.png, velocity_profile.png in {outdir}")

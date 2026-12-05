@@ -1,4 +1,6 @@
 """Simulation driver: one step = collide -> apply boundaries -> stream."""
+from typing import Callable
+
 import numpy as np
 
 from .lbm import collision_operator_BGK, equilibrium, macroscopic_observables, streaming_operator
@@ -26,7 +28,10 @@ class Simulation:
                 raise ValueError(f"force must have shape (2, {ny}, {nx}), got {force.shape}")
             self.force = force
         self.wall = np.zeros((ny, nx), dtype=bool)
-        self.boundary = BCs_no_slip  # default boundary condition
+        # list of (mask, bc) pairs applied in order after collision; default no-slip on the wall mask
+        self.boundaries: list[tuple[np.ndarray, Callable[[np.ndarray, np.ndarray], np.ndarray]]] = [
+            (self.wall, BCs_no_slip)
+        ]
         self.f = equilibrium(self.rho, np.zeros((2, ny, nx)))
 
     @property
@@ -34,11 +39,16 @@ class Simulation:
         """Kinematic viscosity nu = (tau - 0.5)/3."""
         return (self.tau - 0.5) / 3.0
 
+    def initialize(self, rho, u):
+        """Set f = equilibrium(rho, u); rho and u may be scalars or fields (u of shape (2, ny, nx))."""
+        self.f = equilibrium(rho, u)
+
     def step(self):
         """One time step: BGK collide (with forcing), boundaries, stream."""
-        f_post = collision_operator_BGK(self.f, self.tau, force=self.force)
-        f_post = self.boundary(f_post, self.wall)
-        self.f = streaming_operator(f_post)
+        f = collision_operator_BGK(self.f, self.tau, force=self.force)
+        for mask, bc in self.boundaries:
+            f = bc(f, mask)
+        self.f = streaming_operator(f)
 
     def run(self, n_steps):
         """Advance the simulation by n_steps time steps."""
