@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from lbm_ai.cases import CASES
-from lbm_ai.lbm import macroscopic_observables
+from lbm_ai.core import macroscopic_observables
 from lbm_ai.runner import run_case
 
 

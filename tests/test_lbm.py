@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from lbm_ai.lbm import macroscopic_observables, opp
+from lbm_ai.core import macroscopic_observables, opp
 from lbm_ai.boundaries import BCs_free_slip, BCs_no_slip
 from lbm_ai.simulation import Simulation
 

@@ -35,12 +35,17 @@ analytic centerline velocity is `u_max = F H^2 / (8 nu)`.
 
 ```
 LBM_AI/
+├── README.md                  # this file
+├── LICENSE                    # MIT
+├── .gitignore                 # ignores outputs/ and Python artifacts
+├── .github/workflows/tests.yml # CI: pytest on Python 3.11/3.12/3.13
 ├── run.py                     # thin wrapper: from lbm_ai.cli import main; main()
 ├── pyproject.toml             # lbm-ai package, python >=3.10, dep numpy, extra "plot", script lbm-run
+├── requirements.txt           # NumPy only (matplotlib is the optional "plot" extra)
 ├── conftest.py                # makes the repo root importable for pytest
 ├── lbm_ai/
-│   ├── __init__.py            # re-exports Simulation, lbm/boundary helpers, __version__
-│   ├── lbm.py                 # D2Q9 constants (c, w, opp) + equilibrium, collision, streaming, observables
+│   ├── __init__.py            # re-exports Simulation, core/boundary helpers, __version__
+│   ├── core.py                # D2Q9 constants (c, w, opp) + equilibrium, collision, streaming, observables
 │   ├── boundaries.py          # BCs_no_slip / BCs_free_slip on boolean masks, BCs_check_mask
 │   ├── simulation.py          # Simulation: step() = collide -> boundaries -> stream
 │   ├── runner.py              # THE one main loop: run_case() + history + snapshots + output writing
@@ -50,12 +55,13 @@ LBM_AI/
 │       ├── __init__.py        # CASES registry dict
 │       ├── base.py            # CaseConfig base dataclass (steps, log_every, outdir, plot)
 │       ├── poiseuille.py      # channel Poiseuille case
-│       └── kelvin_helmholtz.py
+│       ├── kelvin_helmholtz.py # periodic Kelvin-Helmholtz case
+│       └── turbulence.py      # periodic turbulence experiment
 ├── tests/                     # pytest suite (CI: .github/workflows/tests.yml)
 └── outputs/                   # gitignored; one timestamped dir per run
 ```
 
-- `lbm_ai/lbm.py` — D2Q9 constants (`c`, `w`, `opp`), `equilibrium()`,
+- `lbm_ai/core.py` — D2Q9 constants (`c`, `w`, `opp`), `equilibrium()`,
   `collision_operator_BGK()` (the single collision path, with optional
   forcing), `streaming_operator()` (via `np.roll`),
   `macroscopic_observables()` -> `rho, u`.

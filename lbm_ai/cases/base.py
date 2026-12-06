@@ -14,3 +14,5 @@ class CaseConfig:
             raise ValueError(f"steps must be a positive integer, got {self.steps!r}")
         if not isinstance(self.log_every, int) or self.log_every < 1:
             raise ValueError(f"log_every must be a positive integer, got {self.log_every!r}")
+        if not isinstance(self.outdir, str) or not self.outdir:
+            raise ValueError(f"outdir must be a non-empty string, got {self.outdir!r}")

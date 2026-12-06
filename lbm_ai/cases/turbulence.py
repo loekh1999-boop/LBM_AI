@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..lbm import macroscopic_observables
+from ..core import macroscopic_observables
 from ..simulation import Simulation
 from .base import CaseConfig
 
@@ -44,8 +44,11 @@ def initial_velocity(nx, ny, u0, delta, amplitude):
     return u
 
 def vorticity(u):
-    """Vorticity omega = du_y/dx - du_x/dy of a (2, ny, nx) velocity field."""
-    return np.gradient(u[1], axis=1) - np.gradient(u[0], axis=0)
+    """Vorticity omega = du_y/dx - du_x/dy of a (2, ny, nx) velocity field, using
+    periodic central differences (np.roll) so the periodic y wrap is exact."""
+    du_y_dx = (np.roll(u[1], -1, axis=1) - np.roll(u[1], 1, axis=1)) / 2.0
+    du_x_dy = (np.roll(u[0], -1, axis=0) - np.roll(u[0], 1, axis=0)) / 2.0
+    return du_y_dx - du_x_dy
 
 
 def build(cfg):
