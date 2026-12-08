@@ -9,7 +9,7 @@ from lbm_ai.runner import run_case
 
 
 def test_registry_contains_the_builtin_cases():
-    assert set(CASES) == {"poiseuille", "kelvin_helmholtz"}
+    assert set(CASES) == {"poiseuille", "kelvin_helmholtz", "turbulence"}
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
