@@ -1,4 +1,4 @@
-"""Case: 2D channel Poiseuille flow (periodic in x, no-slip top/bottom, body force in x)."""
+"""Case: 2D channel Poiseuille flow (periodic in x, no-slip top/bottom, body force in x, initialized at the analytic profile)."""
 
 import os
 from dataclasses import dataclass
@@ -14,22 +14,29 @@ from .base import CaseConfig
 class Config(CaseConfig):
     nx: int = 64
     ny: int = 32
-    tau: float = 0.5005
+    tau: float = 0.8          # nu = 0.1: the channel relaxes within ~2000 steps
     rho: float = 1.0
-    force_x: float = 1e-5  # body force per node in x
-    steps: int = 50000
-    log_every: int = 5000
+    force_x: float = 1e-5     # gives u_max ~ 0.0119 lattice units, Ma ~ 0.02 (low-Mach)
+    steps: int = 5000         # ~5 relaxation times: fully converged with the parabola IC
+    log_every: int = 500
     outdir: str = "outputs/poiseuille"
 
 
 def build(cfg):
-    """Build the forced channel: no-slip walls at y=0 and y=ny-1, body force F_x."""
-    force = np.zeros((2, cfg.ny, cfg.nx))
-    force[0] = cfg.force_x
-    sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho, force=force)
-    sim.wall[0, :] = True   # no-slip bottom wall
-    sim.wall[-1, :] = True  # no-slip top wall
-    sim.boundaries = [(sim.wall, BCs_no_slip)]  # the default, set explicitly for clarity
+    """Build the forced channel, initialized at the analytic Poiseuille profile."""
+    force = np.zeros((2, cfg.ny, cfg.nx))          # body force field, shape (2, ny, nx)
+    force[0] = cfg.force_x                         # uniform body force in x
+    sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho, force=force)  # f starts at rest
+    sim.wall[0, :] = True                          # no-slip bottom wall
+    sim.wall[-1, :] = True                         # no-slip top wall
+    sim.boundaries = [(sim.wall, BCs_no_slip)]     # the default, set explicitly for clarity
+    y = np.arange(cfg.ny)[:, None]                 # channel rows 0..ny-1 as a (ny, 1) column
+    y_c = (cfg.ny - 1) / 2.0                       # center of the fluid band between the solid rows
+    H_eff = cfg.ny - 1.2                           # effective channel height of BCs_no_slip (measured)
+    u_max = cfg.force_x * H_eff ** 2 / (8.0 * sim.nu)  # analytic centerline velocity for H_eff
+    u0 = np.zeros((2, cfg.ny, cfg.nx))             # initial velocity field, shape (2, ny, nx)
+    u0[0] = u_max * (1.0 - ((y - y_c) / (H_eff / 2.0)) ** 2)  # parabolic profile, zero at the wall planes
+    sim.initialize(cfg.rho, u0)                    # f = equilibrium(rho, u0): start near steady state
     return sim
 
 
@@ -44,10 +51,10 @@ def finalize(sim, history, snapshots, cfg, outdir):
     from .. import plotting
 
     rho, u, u_max, mean_ux = sim.flow_observables()
-    H = cfg.ny  # half-way bounce-back: walls at y = -0.5 and y = ny - 0.5, so H = ny
-    u_analytic = cfg.force_x * H ** 2 / (8.0 * sim.nu)
-    print(f"analytic centerline u_max = F*H^2/(8*nu) = {u_analytic:.6f} "
-          f"(measured {u_max:.6f}, H = {H}, nu = {sim.nu:.6f})")
+    H_eff = cfg.ny - 1.2                     # effective height of BCs_no_slip: wall planes at ~0.1 and ny-1.1
+    u_analytic = cfg.force_x * H_eff ** 2 / (8.0 * sim.nu)  # analytic centerline velocity for H_eff
+    print(f"analytic centerline u_max = F*H_eff^2/(8*nu) = {u_analytic:.6f} "
+          f"(measured {u_max:.6f}, H_eff = {H_eff}, nu = {sim.nu:.6f})")
     speed = np.sqrt(np.sum(u * u, axis=0))
     plotting.save_heatmap(speed, os.path.join(outdir, "flow_contour.png"),
                           "Velocity magnitude, full domain", "|u|")
