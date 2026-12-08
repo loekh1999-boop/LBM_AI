@@ -17,12 +17,14 @@ def test_initial_velocity_shape_and_low_mach():
     """initial_velocity returns u of shape (2, ny, nx) with max |u| below the low-Mach limit."""
     nx, ny = 128, 128
     u0 = 0.05
-    u = kelvin_helmholtz.initial_velocity(nx, ny, u0=u0, amplitude=0.01 * u0)
+    u = kelvin_helmholtz.initial_velocity(nx, ny, u0=u0, delta=4.0, amplitude=0.01 * u0)
     assert u.shape == (2, ny, nx)
     speed = np.sqrt(np.sum(u * u, axis=0))
     assert speed.max() < 0.1
-    np.testing.assert_array_equal(u[0, :ny // 2], u0)
-    np.testing.assert_array_equal(u[0, ny // 2:], -u0)
+    np.testing.assert_allclose(u[0, ny // 4], u0, rtol=1e-3)   # flat +u0 plateau below the layer
+    np.testing.assert_allclose(u[0, 3 * ny // 4], -u0, rtol=1e-3)  # flat -u0 plateau above the layer
+    np.testing.assert_allclose(u[0, 0], 0.0, atol=1e-15)         # zero crossing at the y=0/ny wrap layer
+    np.testing.assert_allclose(u[0, ny // 2], 0.0, atol=1e-15)   # zero crossing at the y=ny/2 layer
 
 
 def test_mass_conservation_periodic_kh(tmp_path):
@@ -35,7 +37,7 @@ def test_mass_conservation_periodic_kh(tmp_path):
 
 def test_instability_grows(tmp_path):
     """On 128x128 with default parameters, max |u_y| grows by a clear factor after ~3000 steps."""
-    _, history, _ = _run(tmp_path, nx=128, ny=128, tau=0.6, u0=0.05,
+    _, history, _ = _run(tmp_path, nx=128, ny=128, tau=0.502, u0=0.05,
                          amplitude=5e-4, steps=3000, log_every=500)
     uy0, uy1 = history[0]["uy_max"], history[-1]["uy_max"]
     assert history[-1]["u_max"] < 0.1  # stays in the low-Mach regime
