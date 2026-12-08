@@ -14,19 +14,18 @@ from .base import CaseConfig
 class Config(CaseConfig):
     nx: int = 128
     ny: int = 128
-    tau: float = 0.6
+    tau: float = 0.502
     rho: float = 1.0
     u0: float = 0.05                # stream speed; Mach ~ 0.087 < 0.1
-    delta: float | None = None      # shear-layer thickness, default ny/12
-    amplitude: float | None = None  # seed perturbation amplitude, default 0.01*u0
-    steps: int = 10000
+    amplitude: float = 0.01  # seed perturbation amplitude, default 0.01*u0
+    steps: int = 2500
     log_every: int = 500
-    snapshot_every: int = 1000
+    snapshot_every: int = 500
     outdir: str = "outputs/kelvin_helmholtz"
 
 
-def initial_velocity(nx, ny, u0, delta, amplitude):
-    """Counter-flowing streams u_x(y) = u0 tanh((y - ny/2)/delta) plus seed u_y(x) = amplitude sin(2 pi x / nx).
+def initial_velocity(nx, ny, u0, amplitude):
+    """Counter-flowing streams u_x(y) = u0 sign(ny/2 - y) plus seed u_y(x).
 
     Returns u of shape (2, ny, nx). Periodicity in y creates the second shear layer
     across the y = 0/ny wrap, the standard periodic Kelvin-Helmholtz setup.
@@ -34,8 +33,8 @@ def initial_velocity(nx, ny, u0, delta, amplitude):
     y = np.arange(ny)[:, None]          # (ny, 1)
     x = np.arange(nx)[None, :]          # (1, nx)
     u = np.empty((2, ny, nx))
-    u[0] = u0 * np.tanh((y - ny / 2.0) / delta)
-    u[1] = amplitude * np.sin(2.0 * np.pi * x / nx)
+    u[0] = u0 * np.where(y < ny / 2.0, 1.0, -1.0)
+    u[1] = amplitude * np.sin(4.0 * np.pi * x / nx)
     return u
 
 
@@ -48,12 +47,11 @@ def vorticity(u):
 
 
 def build(cfg):
-    """Build the fully periodic box initialized with the tanh shear layer plus sine seed."""
-    delta = cfg.delta if cfg.delta is not None else cfg.ny / 12.0
+    """Build the fully periodic box initialized with the step shear layer plus sine seed."""
     amplitude = cfg.amplitude if cfg.amplitude is not None else 0.01 * cfg.u0
     sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho)
     sim.boundaries = []  # fully periodic: no boundary conditions
-    sim.initialize(cfg.rho, initial_velocity(cfg.nx, cfg.ny, cfg.u0, delta, amplitude))
+    sim.initialize(cfg.rho, initial_velocity(cfg.nx, cfg.ny, cfg.u0, amplitude))
     return sim
 
 
