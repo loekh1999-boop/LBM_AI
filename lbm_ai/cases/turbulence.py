@@ -12,35 +12,27 @@ from .base import CaseConfig
 
 @dataclass
 class Config(CaseConfig):
-    nx: int = 128
-    ny: int = 128
-    tau: float = 0.6
+    nx: int = 64
+    ny: int = 64
+    tau: float = 0.5001
     rho: float = 1.0
-    u0: float = 0.05                # stream speed; Mach ~ 0.087 < 0.1
+    u0: float = 0.1                 # stream speed; Mach ~ 0.087 < 0.1
     delta: float | None = None      # shear-layer thickness, default ny/12
     amplitude: float | None = None  # seed perturbation amplitude, default 0.01*u0
-    steps: int = 10000
-    log_every: int = 500
+    steps: int = 50000
+    log_every: int = 1000
     snapshot_every: int = 1000
-    outdir: str = "outputs/turbulence_test"
+    outdir: str = "outputs/turbulence"
 
 
 def initial_velocity(nx, ny, u0, delta, amplitude):
-    """Counter-flowing streams: +u0 in the top half and -u0 in the bottom half,
-    plus seed u_y(x) = amplitude sin(2 pi x / nx).
 
-    Returns u of shape (2, ny, nx). Periodicity in y makes the two opposing
-    streams meet at the top/bottom boundaries.
-    """
     y = np.arange(ny)[:, None]          # (ny, 1)
     x = np.arange(nx)[None, :]          # (1, nx)
     u = np.empty((2, ny, nx))
-    #u[0] = np.where(y >= ny / 2.0, u0, -u0)
-    #u[1] = amplitude * np.sin(4.0 * np.pi * x / nx)
-
     u[0] = 0.0
     u[1] = 0.0
-    u[0, 40:88, 40:88] = amplitude
+    u[0, int(ny/3):int(2*ny/3), int(nx/3):int(2*nx/3)] = amplitude
     return u
 
 def vorticity(u):
