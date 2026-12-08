@@ -26,10 +26,12 @@ Poiseuille profile in a steady channel.
 
 ### Wall-location convention
 
-No-slip uses half-way bounce-back on the solid rows, so the effective wall
-planes sit half a lattice spacing outside the solid nodes: at `y = -0.5` and
-`y = ny - 0.5`. The effective channel height is therefore `H = ny`, and the
-analytic centerline velocity is `u_max = F H^2 / (8 nu)`.
+No-slip uses bounce-back on the solid rows (populations are flipped at solid
+nodes after collision, before streaming). This variant behaves as a full-way
+bounce-back: the effective wall planes sit essentially at the solid rows
+(measured at y = 0.1 and y = ny - 1.1), so the effective channel height is
+`H_eff = ny - 1.2`, not `ny`. The analytic centerline velocity used by the
+poiseuille case is therefore `u_max = F * H_eff^2 / (8 * nu)`.
 
 ## Layout
 
