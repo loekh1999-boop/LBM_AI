@@ -17,24 +17,27 @@ class Config(CaseConfig):
     tau: float = 0.502
     rho: float = 1.0
     u0: float = 0.05                # stream speed; Mach ~ 0.087 < 0.1
-    amplitude: float = 0.01  # seed perturbation amplitude, default 0.01*u0
-    steps: int = 2500
+    delta: float = 4.0              # shear layer half-width in lattice units
+    amplitude: float = 5e-4         # seed perturbation amplitude, 0.01*u0
+    steps: int = 3000
     log_every: int = 500
     snapshot_every: int = 500
     outdir: str = "outputs/kelvin_helmholtz"
 
 
-def initial_velocity(nx, ny, u0, amplitude):
-    """Counter-flowing streams u_x(y) = u0 sign(ny/2 - y) plus seed u_y(x).
+def initial_velocity(nx, ny, u0, delta, amplitude):
+    """Counter-flowing smooth streams u_x(y) = u0*tanh(ny/(2*pi*delta)*sin(2*pi*y/ny)) plus seed u_y(x).
 
-    Returns u of shape (2, ny, nx). Periodicity in y creates the second shear layer
-    across the y = 0/ny wrap, the standard periodic Kelvin-Helmholtz setup.
+    Returns u of shape (2, ny, nx). The smooth periodic profile has flat +-u0 plateaus and
+    tanh shear layers of half-width delta at y = ny/2 and across the y = 0/ny periodic wrap,
+    the same geometry as the old step profile but without the one-node discontinuity.
     """
-    y = np.arange(ny)[:, None]          # (ny, 1)
-    x = np.arange(nx)[None, :]          # (1, nx)
-    u = np.empty((2, ny, nx))
-    u[0] = u0 * np.where(y < ny / 2.0, 1.0, -1.0)
-    u[1] = amplitude * np.sin(4.0 * np.pi * x / nx)
+    y = np.arange(ny)[:, None]          # (ny, 1) row indices
+    x = np.arange(nx)[None, :]          # (1, nx) column indices
+    u = np.empty((2, ny, nx))           # velocity components on the (ny, nx) grid
+    u[0] = u0 * np.tanh(ny / (2.0 * np.pi * delta)  # smooth periodic shear: +u0 below
+                         * np.sin(2.0 * np.pi * y / ny))  # y=ny/2, -u0 above, layers at ny/2 and wrap
+    u[1] = amplitude * np.sin(4.0 * np.pi * x / nx)  # seed at the most amplified wavelength (m=2)
     return u
 
 
@@ -47,11 +50,11 @@ def vorticity(u):
 
 
 def build(cfg):
-    """Build the fully periodic box initialized with the step shear layer plus sine seed."""
-    amplitude = cfg.amplitude if cfg.amplitude is not None else 0.01 * cfg.u0
-    sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho)
+    """Build the fully periodic box initialized with the smooth shear layer plus sine seed."""
+    amplitude = cfg.amplitude if cfg.amplitude is not None else 0.01 * cfg.u0  # seed fallback
+    sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho)  # periodic BGK box
     sim.boundaries = []  # fully periodic: no boundary conditions
-    sim.initialize(cfg.rho, initial_velocity(cfg.nx, cfg.ny, cfg.u0, amplitude))
+    sim.initialize(cfg.rho, initial_velocity(cfg.nx, cfg.ny, cfg.u0, cfg.delta, amplitude))  # f = f_eq(rho, u)
     return sim
 
 
