@@ -60,7 +60,11 @@ def finalize(sim, history, snapshots, cfg, outdir):
                           "Velocity magnitude, full domain", "|u|")
     plotting.save_heatmap(rho, os.path.join(outdir, "density_contour.png"),
                           "Density, full domain", "rho", cmap="plasma")
-    plotting.save_profile(np.arange(cfg.ny), u[0, :, cfg.nx // 2],
+    y = np.arange(cfg.ny)                           # channel rows 0..ny-1 (same grid as the profile)
+    y_c = (cfg.ny - 1) / 2.0                         # center of the fluid band between the solid rows
+    u_analytic_y = u_analytic * (1.0 - ((y - y_c) / (H_eff / 2.0)) ** 2)  # analytic parabola from the constants only
+    plotting.save_profile(y, u[0, :, cfg.nx // 2],
                           os.path.join(outdir, "velocity_profile.png"),
-                          "Centerline velocity u_x(y)", "u_x", "y")
+                          "Centerline velocity u_x(y)", "u_x", "y",
+                          ref_x=u_analytic_y, ref_label=f"analytic F*H_eff^2/(8*nu), H_eff = {H_eff}")  # overlay the analytic fit
     print(f"saved flow_contour.png, density_contour.png, velocity_profile.png in {outdir}")

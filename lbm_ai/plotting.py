@@ -40,12 +40,17 @@ def save_heatmap(field, path, title, label, cmap="viridis", vlim=None):
     plt.close(fig)
 
 
-def save_profile(y_values, x_values, path, title, xlabel, ylabel):
-    """Save a line-plot PNG of x_values against y_values (e.g. a centerline profile)."""
+def save_profile(y_values, x_values, path, title, xlabel, ylabel, ref_x=None, ref_label=None):
+    """Save a line-plot PNG of x_values against y_values (e.g. a centerline
+    profile); ref_x optionally overlays a reference curve of the same y grid,
+    drawn dashed with a legend when ref_label is given."""
     plt = _pyplot()
 
     fig, ax = plt.subplots(figsize=(5, 4))
-    ax.plot(x_values, y_values, "o-")
+    ax.plot(x_values, y_values, "o-", label="simulated")
+    if ref_x is not None:  # optional analytic/reference curve on the same y grid
+        ax.plot(ref_x, y_values, "--", label=ref_label)
+        ax.legend()  # distinguish the two curves whenever a reference is shown
     ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
     ax.grid(True)
     fig.savefig(path, dpi=150, bbox_inches="tight")

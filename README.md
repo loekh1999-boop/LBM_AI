@@ -204,7 +204,9 @@ analytic centerline `u_max = F H_eff^2/(8 nu)`, `H_eff = ny - 2` (see the
 Wall-location convention above): `1e-5 * 30^2 / (8 * 0.1) = 0.011250`, within
 0.2% of the measured `0.011226` (the small deficit is discrete sampling of
 the parabola vertex at half-integer row positions); `--plot` prints this
-comparison and saves the profile.
+comparison and saves the profile with the analytic parabola
+`u_analytic(y) = u_max * (1 - ((y - y_c)/(H_eff/2))^2)` overlaid as a dashed
+reference (computed from the case constants only, not fitted to the data).
 
 To run the channel with free-slip top/bottom walls instead, change the
 boundaries in the case (or in your own script):
