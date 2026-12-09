@@ -65,7 +65,12 @@ class Simulation:
             self.step()
 
     def flow_observables(self):
-        """Return (rho, u, max |u|, mean u_x) of the current state."""
-        rho, u = macroscopic_observables(self.f)
-        speed = np.sqrt(np.sum(u * u, axis=0))
-        return rho, u, float(np.max(speed)), float(np.mean(u[0]))
+        """Return (rho, u, max |u|, mean u_x); the scalar diagnostics exclude solid
+        nodes (the union of all boundary masks), which carry non-physical populations."""
+        rho, u = macroscopic_observables(self.f)              # full fields, as before
+        solid = np.zeros((self.ny, self.nx), dtype=bool)      # union of all boundary masks
+        for mask, _ in self.boundaries:                       # collect solid nodes
+            solid |= mask                                     # merge each mask into the union
+        fluid = ~solid                                        # fluid nodes = everything else
+        speed = np.sqrt(np.sum(u * u, axis=0))               # speed field over the full grid
+        return rho, u, float(np.max(speed[fluid])), float(np.mean(u[0][fluid]))
