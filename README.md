@@ -104,7 +104,10 @@ LBM_AI/
   `initialize(rho, u)` sets `f = equilibrium(rho, u)`;
   `step()` = collide -> stream -> boundaries, with collision and forcing
   skipped at the solid nodes (the union of all boundary masks); `run(n_steps)`;
-  `flow_observables()` -> `(rho, u, u_max, mean_ux)`; `nu` property with
+  `flow_observables()` -> `(rho, u, u_max, mean_ux)`, where `rho` and `u` are
+  the full fields but the scalar diagnostics `u_max` and `mean_ux` are computed
+  over the fluid nodes only, excluding the solid nodes of all boundary masks
+  (which carry non-physical boundary populations); `nu` property with
   `nu = (tau - 0.5)/3`. The constructor validates positive grid sizes,
   `tau > 0.5`, `rho > 0`, and the force shape `(2, ny, nx)`, and initializes
   `f = equilibrium(rho, 0)`.
@@ -180,6 +183,10 @@ python run.py poiseuille --plot          # cell-colored flow/density fields + ve
 python run.py kelvin_helmholtz --plot    # kh_{vorticity,velocity_x,velocity_y}_<step>.png + kh_energy.png
 ```
 
+The Poiseuille `velocity_profile.png` shows the fluid rows only (the solid
+wall rows carry non-physical populations, not fluid state); the flow/density
+heatmaps show the full domain including the walls.
+
 ## Demo: channel Poiseuille
 
 `python run.py poiseuille` runs channel Poiseuille flow: `nx=64`, `ny=32`,
@@ -189,14 +196,18 @@ constant body force `F_x = 1e-5` per node, for `N = 5000` steps, initialized
 at the analytic profile with the effective height `H_eff = ny - 2`. Each run
 prints one `step / mass / u_max / mean_ux` row every 500 steps and writes
 `outputs/poiseuille/<timestamp>/{history.csv, config.json, final.npz}`.
+`mass` is the conserved total over the whole grid (including the solid wall
+rows), while `u_max` and `mean_ux` — printed and in the `history.csv` columns —
+exclude the solid wall rows, whose populations are boundary garbage rather
+than fluid state.
 
 Real output of the default run (head/tail):
 
 ```
-step=0.000000e+00  mass=2.048000e+03  u_max=1.123750e-02  mean_ux=6.987500e-03
-step=5.000000e+02  mass=2.048000e+03  u_max=1.123052e-02  mean_ux=7.004696e-03
+step=0.000000e+00  mass=2.048000e+03  u_max=1.123750e-02  mean_ux=7.504167e-03
+step=5.000000e+02  mass=2.048000e+03  u_max=1.123052e-02  mean_ux=7.495562e-03
 ...
-step=5.000000e+03  mass=2.048000e+03  u_max=1.122603e-02  mean_ux=7.001999e-03
+step=5.000000e+03  mass=2.048000e+03  u_max=1.122603e-02  mean_ux=7.492687e-03
 ```
 
 Total mass is conserved exactly, and the steady profile is parabolic with the
