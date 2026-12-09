@@ -19,19 +19,34 @@ is one interchangeable module driven by a single CLI.
 
 A constant body force `F` is applied through the shifted equilibrium velocity
 `u_eq = u + tau*F/rho` inside `collision_operator_BGK(f, tau, force=F)`. This
-scheme is **first-order accurate in F** and applies the force at every node,
-solid nodes included; the demo stays in the low-Mach regime so the error is
-small. Each step adds momentum `F` per node, giving the expected parabolic
-Poiseuille profile in a steady channel.
+scheme is **first-order accurate in F**; it is applied at the fluid nodes
+(solid nodes are not collided, see below). Each step adds momentum `F` per
+fluid node, giving the expected parabolic Poiseuille profile in a steady
+channel.
 
 ### Wall-location convention
 
-No-slip uses bounce-back on the solid rows (populations are flipped at solid
-nodes after collision, before streaming). This variant behaves as a full-way
-bounce-back: the effective wall planes sit essentially at the solid rows
-(measured at y = 0.1 and y = ny - 1.1), so the effective channel height is
-`H_eff = ny - 1.2`, not `ny`. The analytic centerline velocity used by the
-poiseuille case is therefore `u_max = F * H_eff^2 / (8 * nu)`.
+Boundary conditions act **after streaming, on the fluid nodes adjacent to the
+solid masks**: each scheme reconstructs the populations that streamed in from
+inside the solid (which are garbage under the periodic `np.roll` streaming).
+Solid nodes are not collided, so their populations never contaminate the fluid.
+
+No-slip is genuine link-wise **half-way bounce-back**: a population leaving a
+fluid node toward the wall returns to the same node with the opposite direction
+one step later, so the effective wall planes sit half a lattice spacing
+outside the solid rows (y = 0.5 and y = ny - 1.5 for full solid rows), and the
+effective channel height is `H_eff = ny - 2`. The analytic centerline velocity
+used by the poiseuille case is therefore `u_max = F * H_eff^2 / (8 * nu)` with
+`H_eff = ny - 2`. Because the boundary hook now reconstructs populations at
+fluid boundary nodes from the pre-streaming state, the framework is ready for
+further link-wise schemes (Zou-He velocity/pressure boundaries, non-equilibrium
+extrapolation, interpolated bounce-back for curved walls) as future work.
+
+Free-slip is half-way **specular reflection** on the same fluid boundary
+nodes: the normal velocity component reverses, the tangential component is
+preserved, so diagonal populations return to the neighbouring node shifted
+along the wall (axis-aligned walls only; non-axis-aligned masks raise
+`ValueError`).
 
 ## Layout
 
@@ -48,8 +63,8 @@ LBM_AI/
 ├── lbm_ai/
 │   ├── __init__.py            # re-exports Simulation, core/boundary helpers, __version__
 │   ├── core.py                # D2Q9 constants (c, w, opp) + equilibrium, collision, streaming, observables
-│   ├── boundaries.py          # BCs_no_slip / BCs_free_slip on boolean masks, BCs_check_mask
-│   ├── simulation.py          # Simulation: step() = collide -> boundaries -> stream
+│   ├── boundaries.py          # post-streaming BCs_no_slip / BCs_free_slip on boolean masks, BCs_check_mask
+│   ├── simulation.py          # Simulation: step() = collide -> stream -> boundaries
 │   ├── runner.py              # THE one main loop: run_case() + history + snapshots + output writing
 │   ├── plotting.py            # generic plot helpers, lazy matplotlib (Agg)
 │   ├── cli.py                 # argparse + --set overrides + CASES registry dispatch
@@ -67,25 +82,32 @@ LBM_AI/
   `collision_operator_BGK()` (the single collision path, with optional
   forcing), `streaming_operator()` (via `np.roll`),
   `macroscopic_observables()` -> `rho, u`.
-- `lbm_ai/boundaries.py` — boundary conditions on boolean solid masks:
-  - `BCs_no_slip(f, mask)` — half-way bounce-back, `f_i <- f_opp(i)`,
-  - `BCs_free_slip(f, mask)` — specular reflection (normal velocity component
-    reverses, tangential preserved); on y-normal (top/bottom) walls swaps
-    2<->4, 5<->8, 6<->7, on x-normal (left/right) walls swaps 1<->3, 5<->6,
-    7<->8. The mask must be axis-aligned; the wall normal is inferred from it
-    and a non-axis-aligned mask raises `ValueError`.
+- `lbm_ai/boundaries.py` — boundary conditions acting **after streaming, on the
+  fluid nodes adjacent to the boolean solid masks**, reconstructing the
+  populations that streamed in from inside the solid; the call signature is
+  `bc(f, f_post, mask)` with `f` the post-streaming state and `f_post` the
+  post-collision, pre-streaming state:
+  - `BCs_no_slip(f, f_post, mask)` — half-way bounce-back: a population sent
+    toward the wall returns to the same node with the opposite direction,
+  - `BCs_free_slip(f, f_post, mask)` — half-way specular reflection (normal
+    velocity component reverses, tangential is preserved, so diagonal
+    populations arrive from the neighbour shifted along the wall); the mask
+    must be axis-aligned; the wall normal is inferred from it and a
+    non-axis-aligned mask raises `ValueError`.
   - `BCs_check_mask(f, mask)` — validates the mask shape against `f`,
     raising `ValueError` on mismatch.
   - Periodic wrap-around in the streaming direction is already implied by
     `np.roll` and needs no explicit hook.
 - `lbm_ai/simulation.py` — `Simulation(nx, ny, tau, rho=1.0, force=None)`
   holding `f`; `boundaries` is a list of `(mask, bc)` pairs applied in order
-  after collision (default `[(sim.wall, BCs_no_slip)]`); `initialize(rho, u)`
-  sets `f = equilibrium(rho, u)`; `step()` = collide -> boundaries -> stream;
-  `run(n_steps)`; `flow_observables()` -> `(rho, u, u_max, mean_ux)`; `nu`
-  property with `nu = (tau - 0.5)/3`. The constructor validates positive grid
-  sizes, `tau > 0.5`, `rho > 0`, and the force shape `(2, ny, nx)`, and
-  initializes `f = equilibrium(rho, 0)`.
+  after streaming (default `[(sim.wall, BCs_no_slip)]`);
+  `initialize(rho, u)` sets `f = equilibrium(rho, u)`;
+  `step()` = collide -> stream -> boundaries, with collision and forcing
+  skipped at the solid nodes (the union of all boundary masks); `run(n_steps)`;
+  `flow_observables()` -> `(rho, u, u_max, mean_ux)`; `nu` property with
+  `nu = (tau - 0.5)/3`. The constructor validates positive grid sizes,
+  `tau > 0.5`, `rho > 0`, and the force shape `(2, ny, nx)`, and initializes
+  `f = equilibrium(rho, 0)`.
 - `lbm_ai/runner.py` — the single main loop: `run_case(case, cfg)` builds the
   simulation via `case.build(cfg)`, steps it, logs `case.diagnostics(sim)`
   every `cfg.log_every` steps, captures `case.snapshot(sim)` at step 0, every
@@ -137,11 +159,12 @@ python -m pytest -q
 ```
 
 The suite covers particle (mass) conservation over many steps (for `rho = 1.0`
-and `rho = 1.2`), the boundary conditions (no-slip bounce-back mass
-conservation, free-slip specular reflection on axis-aligned walls, mask-shape
-and non-axis-aligned `ValueError`s), the Kelvin-Helmholtz case (initial
-condition, mass conservation, instability growth, snapshot cadence), and a
-smoke run of every registered case through `run_case`.
+and `rho = 1.2`), the boundary conditions (half-way bounce-back
+reconstruction at the boundary fluid nodes, half-way specular reflection on
+axis-aligned walls, mask-shape and non-axis-aligned `ValueError`s), the
+Kelvin-Helmholtz case (initial condition, mass conservation, instability
+growth, snapshot cadence), and a smoke run of every registered case through
+`run_case`.
 
 CI runs the suite on Python 3.11/3.12/3.13 with a pinned NumPy.
 
@@ -160,27 +183,28 @@ python run.py kelvin_helmholtz --plot    # kh_{vorticity,velocity_x,velocity_y}_
 ## Demo: channel Poiseuille
 
 `python run.py poiseuille` runs channel Poiseuille flow: `nx=64`, `ny=32`,
-`tau=0.5005` (so `nu = (0.5005 - 0.5)/3 = 1.67e-4`), `rho=1.0`, periodic in x,
-no-slip at the top/bottom walls (boolean mask rows), constant body force
-`F_x = 1e-5` per node, for `N = 50000` steps from rest. Each run prints one
-`step / mass / u_max / mean_ux` row every 5000 steps and writes
+`tau=0.8` (so `nu = (0.8 - 0.5)/3 = 0.1`), `rho=1.0`, periodic in x,
+no-slip at the top/bottom walls (boolean mask rows, half-way bounce-back),
+constant body force `F_x = 1e-5` per node, for `N = 5000` steps, initialized
+at the analytic profile with the effective height `H_eff = ny - 2`. Each run
+prints one `step / mass / u_max / mean_ux` row every 500 steps and writes
 `outputs/poiseuille/<timestamp>/{history.csv, config.json, final.npz}`.
 
 Real output of the default run (head/tail):
 
 ```
-step=0.000000e+00  mass=2.048000e+03  u_max=0.000000e+00  mean_ux=0.000000e+00
-step=5.000000e+03  mass=2.048000e+03  u_max=5.005489e-02  mean_ux=4.542156e-02
+step=0.000000e+00  mass=2.048000e+03  u_max=1.123750e-02  mean_ux=6.987500e-03
+step=5.000000e+02  mass=2.048000e+03  u_max=1.123052e-02  mean_ux=7.004696e-03
 ...
-step=5.000000e+04  mass=2.048000e+03  u_max=4.999892e-01  mean_ux=4.115337e-01
+step=5.000000e+03  mass=2.048000e+03  u_max=1.122603e-02  mean_ux=7.001999e-03
 ```
 
-Total mass is conserved exactly, and with the tiny viscosity the run is still
-in the ballistic transient where each step adds momentum `F` per node, so
-`u_max ~ F * t = 1e-5 * 50000 = 0.5`, matching the measured `0.4999`. In a
-steady channel with larger `nu` the profile is parabolic with the analytic
-centerline `u_max = F H^2/(8 nu)`, `H = ny` (see the Wall-location convention
-above); `--plot` prints this comparison and saves the profile.
+Total mass is conserved exactly, and the steady profile is parabolic with the
+analytic centerline `u_max = F H_eff^2/(8 nu)`, `H_eff = ny - 2` (see the
+Wall-location convention above): `1e-5 * 30^2 / (8 * 0.1) = 0.011250`, within
+0.2% of the measured `0.011226` (the small deficit is discrete sampling of
+the parabola vertex at half-integer row positions); `--plot` prints this
+comparison and saves the profile.
 
 To run the channel with free-slip top/bottom walls instead, change the
 boundaries in the case (or in your own script):
