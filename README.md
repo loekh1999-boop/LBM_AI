@@ -48,6 +48,60 @@ preserved, so diagonal populations return to the neighbouring node shifted
 along the wall (axis-aligned walls only; non-axis-aligned masks raise
 `ValueError`).
 
+None of the performance work below changes any of these conventions: same
+D2Q9/BGK, same first-order shifted-equilibrium forcing (applied at the fluid
+nodes), same collide -> stream -> boundaries order, same half-way
+bounce-back wall location (`H_eff = ny - 2`).
+
+## Performance
+
+`Simulation.step()` is a fused, allocation-free implementation in pure NumPy
+(float64 only); `core.py` keeps the reference operators
+(`equilibrium`, `collision_operator_BGK`, `streaming_operator`,
+`macroscopic_observables`) with unchanged signatures, and the boundary
+functions keep their `(f, f_post, mask)` API. What was optimized and why:
+
+- **Explicit velocity-moment sums** in `macroscopic_observables`: the old
+  `f[:, None] * c[:, :, None, None]` materialized a `(9, 2, ny, nx)`
+  temporary (9.4 MB at 256^2) just to sum it away; `u_x` and `u_y` are now
+  two weighted sums over populations. This also speeds up every diagnostics
+  call, since the cases call this function each `log_every` steps.
+- **Fused collide + stream** in `Simulation.step()` over two preallocated
+  population buffers (`f` and a post-collision buffer) with `out=`
+  in-place arithmetic: the steady-state step performs no population-array
+  allocations.
+- **Allocation-free block-slice streaming**: `np.roll` (a fresh output array
+  per population per step) is replaced by an in-place four-block copy.
+- **Boundary target masks cached once per boundary configuration** instead
+  of re-rolling the solid mask eight times per step, and bounce-back is
+  written directly into the streamed buffer (the old hook started with a
+  full `f.copy()` of all nine populations).
+
+Why: a profiling pass of the old step (256^2 channel) attributed ~75% of
+the step time to the BGK collision (the `(9, 2, ny, nx)` temporary plus
+roughly a dozen `(ny, nx)` temporaries per step), ~19% to the boundary hook
+(full `f` copy plus per-step mask rolls), ~6% to `np.roll` streaming, and
+<1% to the mask union, so the fix is removing allocations and redundant
+memory traffic, not changing the physics.
+
+Measured speedup on this repository's CI-like sandbox machine (Intel Xeon
+6985P-C, 5 cores, NumPy, float64; ~30-60 steps timed after warm-up):
+
+| Scenario | old ms/step | new ms/step | speedup | old MLUPS | new MLUPS |
+|---|---|---|---|---|---|
+| 256^2 periodic | 10.6 | 4.1 | 2.6x | 6.2 | 15.9 |
+| 256^2 channel (walls) | 12.9 | 4.5 | 2.9x | 5.1 | 14.7 |
+| 512^2 periodic | 62.7 | 24.5 | 2.6x | 4.2 | 10.7 |
+
+Verification: the fused step reproduces the previous implementation to
+round-off — the maximum relative deviation of `sim.f` over 50 steps is
+~9e-15 (Kelvin-Helmholtz initial field, forced channel, and mid-run
+wall/boundary changes alike; pure floating-point summation-order effects) —
+the public API is unchanged, the Poiseuille analytic centerline check is
+identical, and the existing test suite passes unchanged. Boundary masks
+are cached per boundary configuration and picked up automatically whenever
+`sim.wall` or `sim.boundaries` change between steps.
+
 ## Layout
 
 ```
@@ -103,7 +157,9 @@ LBM_AI/
   after streaming (default `[(sim.wall, BCs_no_slip)]`);
   `initialize(rho, u)` sets `f = equilibrium(rho, u)`;
   `step()` = collide -> stream -> boundaries, with collision and forcing
-  skipped at the solid nodes (the union of all boundary masks); `run(n_steps)`;
+  skipped at the solid nodes (the union of all boundary masks); the step is
+  fused over preallocated buffers with cached boundary target masks (see
+  Performance); `run(n_steps)`;
   `flow_observables()` -> `(rho, u, u_max, mean_ux)`, where `rho` and `u` are
   the full fields but the scalar diagnostics `u_max` and `mean_ux` are computed
   over the fluid nodes only, excluding the solid nodes of all boundary masks
