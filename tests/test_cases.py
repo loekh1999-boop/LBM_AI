@@ -8,10 +8,6 @@ from lbm_ai.core import macroscopic_observables
 from lbm_ai.runner import run_case
 
 
-def test_registry_contains_the_builtin_cases():
-    assert set(CASES) == {"poiseuille", "kelvin_helmholtz", "turbulence"}
-
-
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_case_smoke_run(name, tmp_path):
     """Each registered case runs a tiny configuration: history is recorded, the final

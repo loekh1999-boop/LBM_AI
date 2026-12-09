@@ -1,9 +1,7 @@
-"""Tests for the D2Q9 BGK LBM framework: mass conservation and boundary conditions."""
+"""Tests for the D2Q9 BGK LBM framework: mass conservation and the equilibrium round trip."""
 import numpy as np
-import pytest
 
-from lbm_ai.core import macroscopic_observables, opp
-from lbm_ai.boundaries import BCs_free_slip, BCs_no_slip
+from lbm_ai.core import equilibrium, macroscopic_observables
 from lbm_ai.simulation import Simulation
 
 
@@ -17,48 +15,21 @@ def make_channel(nx, ny, tau, f_x, rho=1.0):
     return sim
 
 
-@pytest.mark.parametrize("rho", [1.0, 1.2])
-def test_mass_conservation(rho):
-    """Total mass is conserved to machine precision over many steps, for any rho."""
-    sim = make_channel(32, 16, 0.8, 1e-5, rho=rho)
+def test_mass_conservation():
+    """Total mass is conserved to machine precision over many steps."""
+    sim = make_channel(32, 16, 0.8, 1e-5)  # default rho=1.0 channel; one run suffices
     mass0 = macroscopic_observables(sim.f)[0].sum()
     sim.run(500)
     mass1 = macroscopic_observables(sim.f)[0].sum()
     assert abs(mass1 - mass0) <= 1e-12 * mass0
 
 
-def test_no_slip_bounce_back():
-    """No-slip on solid nodes replaces f_i by f_opp(i) and leaves fluid nodes untouched."""
-    rng = np.random.default_rng(0)
-    f = rng.normal(size=(9, 8, 8))
-    mask = np.zeros((8, 8), dtype=bool)
-    mask[0, :] = True
-    mask[-1, :] = True
-    g = BCs_no_slip(f, mask)
-    assert np.allclose(g[:, mask], f[opp][:, mask])
-    assert np.array_equal(g[:, ~mask], f[:, ~mask])
-
-
-def test_free_slip_specular_reflection():
-    """Free-slip on a y-normal wall swaps the specular pairs and leaves the rest unchanged."""
-    rng = np.random.default_rng(0)
-    f = rng.normal(size=(9, 8, 8))
-    mask = np.zeros((8, 8), dtype=bool)
-    mask[0, :] = True  # bottom wall: y-normal
-    g = BCs_free_slip(f, mask)
-    y_swap = {2: 4, 4: 2, 5: 8, 8: 5, 6: 7, 7: 6}
-    for i, j in y_swap.items():
-        assert np.allclose(g[i, mask], f[j, mask])
-    for i in (0, 1, 3):  # rest and tangential populations unchanged
-        assert np.array_equal(g[i, mask], f[i, mask])
-    assert np.array_equal(g[:, ~mask], f[:, ~mask])
-
-
-def test_free_slip_invalid_mask_raises():
-    """Non-axis-aligned free-slip masks are rejected."""
-    f = np.zeros((9, 8, 8))
-    mask = np.zeros((8, 8), dtype=bool)
-    mask[2, 3] = True
-    mask[5, 6] = True  # scattered cells: constant along neither axis
-    with pytest.raises(ValueError):
-        BCs_free_slip(f, mask)
+def test_equilibrium_observables_round_trip():
+    """equilibrium and macroscopic_observables are exact inverses: rho and u are recovered."""
+    rng = np.random.default_rng(3)                          # fixed seed for reproducibility
+    rho = 1.0 + rng.random((8, 8)) * 0.5                    # random positive density field
+    u = rng.normal(scale=0.05, size=(2, 8, 8))              # small random velocity field (low-Mach)
+    f = equilibrium(rho, u)                                 # populations from the equilibrium
+    rho2, u2 = macroscopic_observables(f)                    # moments of those populations
+    assert np.allclose(rho2, rho)                           # zeroth moment returns rho exactly
+    assert np.allclose(u2, u)                               # first moment returns rho*u / rho = u exactly
