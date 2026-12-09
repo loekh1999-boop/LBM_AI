@@ -32,7 +32,7 @@ def build(cfg):
     sim.boundaries = [(sim.wall, BCs_no_slip)]     # the default, set explicitly for clarity
     y = np.arange(cfg.ny)[:, None]                 # channel rows 0..ny-1 as a (ny, 1) column
     y_c = (cfg.ny - 1) / 2.0                       # center of the fluid band between the solid rows
-    H_eff = cfg.ny - 1.2                           # effective channel height of BCs_no_slip (measured)
+    H_eff = cfg.ny - 2                             # wall planes half a lattice spacing outside the solid rows
     u_max = cfg.force_x * H_eff ** 2 / (8.0 * sim.nu)  # analytic centerline velocity for H_eff
     u0 = np.zeros((2, cfg.ny, cfg.nx))             # initial velocity field, shape (2, ny, nx)
     u0[0] = u_max * (1.0 - ((y - y_c) / (H_eff / 2.0)) ** 2)  # parabolic profile, zero at the wall planes
@@ -51,7 +51,7 @@ def finalize(sim, history, snapshots, cfg, outdir):
     from .. import plotting
 
     rho, u, u_max, mean_ux = sim.flow_observables()
-    H_eff = cfg.ny - 1.2                     # effective height of BCs_no_slip: wall planes at ~0.1 and ny-1.1
+    H_eff = cfg.ny - 2                         # wall planes half a lattice spacing outside the solid rows
     u_analytic = cfg.force_x * H_eff ** 2 / (8.0 * sim.nu)  # analytic centerline velocity for H_eff
     print(f"analytic centerline u_max = F*H_eff^2/(8*nu) = {u_analytic:.6f} "
           f"(measured {u_max:.6f}, H_eff = {H_eff}, nu = {sim.nu:.6f})")
