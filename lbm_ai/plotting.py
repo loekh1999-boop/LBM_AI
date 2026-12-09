@@ -17,8 +17,9 @@ def _pyplot():
     return _plt
 
 
-def save_heatmap(field, path, title, label, cmap="viridis"):
-    """Save a cell-colored PNG of a (ny, nx) field."""
+def save_heatmap(field, path, title, label, cmap="viridis", vlim=None):
+    """Save a cell-colored PNG of a (ny, nx) field, optionally with symmetric
+    color limits +/- vlim (vlim=None keeps matplotlib's auto-scaling)."""
     plt = _pyplot()
 
     field = np.asarray(field)
@@ -30,6 +31,7 @@ def save_heatmap(field, path, title, label, cmap="viridis"):
         field,
         shading="flat",
         cmap=cmap,
+        **({"vmin": -vlim, "vmax": vlim} if vlim is not None else {}),  # symmetric limits shared across frames
     )
     fig.colorbar(mesh, ax=ax, label=label)
     ax.set(title=title, xlabel="x", ylabel="y")

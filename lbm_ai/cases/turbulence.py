@@ -5,7 +5,7 @@ from dataclasses import dataclass  # Config is a dataclass
 
 import numpy as np  # FFT-based spectral initial condition
 
-from ..core import macroscopic_observables  # rho, u from f
+from ..core import equilibrium, macroscopic_observables  # f_eq and rho, u from f
 from ..simulation import Simulation  # sim object built in build()
 from .base import CaseConfig  # shared run-control fields
 
@@ -55,6 +55,20 @@ def vorticity(u):
     return du_y_dx - du_x_dy
 
 
+def okubo_weiss(u):
+    """Okubo-Weiss parameter W = s_n^2 + s_s^2 - omega^2 of a (2, ny, nx) field,
+    negative inside coherent vortices (rotation-dominated), positive in the
+    strain-dominated filaments between them, via periodic central differences."""
+    dux_dx = (np.roll(u[0], -1, axis=1) - np.roll(u[0], 1, axis=1)) / 2.0  # du_x/dx
+    dux_dy = (np.roll(u[0], -1, axis=0) - np.roll(u[0], 1, axis=0)) / 2.0  # du_x/dy
+    duy_dx = (np.roll(u[1], -1, axis=1) - np.roll(u[1], 1, axis=1)) / 2.0  # du_y/dx
+    duy_dy = (np.roll(u[1], -1, axis=0) - np.roll(u[1], 1, axis=0)) / 2.0  # du_y/dy
+    s_n = dux_dx - duy_dy                                # normal strain
+    s_s = dux_dy + duy_dx                                # shear strain
+    omega = duy_dx - dux_dy                              # vorticity (same as vorticity())
+    return s_n ** 2 + s_s ** 2 - omega ** 2              # < 0: rotation, > 0: strain
+
+
 def build(cfg):
     """Build the fully periodic box initialized with a band-limited random velocity field."""
     sim = Simulation(cfg.nx, cfg.ny, cfg.tau, rho=cfg.rho)
@@ -78,27 +92,48 @@ def diagnostics(sim):
 
 
 def snapshot(sim):
-    """Velocity and vorticity fields, captured by the runner at step 0, every
+    """Velocity, vorticity, Okubo-Weiss, speed, enstrophy density and
+    non-equilibrium fields, captured by the runner at step 0, every
     cfg.snapshot_every steps, and the final step."""
-    _, u = macroscopic_observables(sim.f)
-    return {"velocity": u, "vorticity": vorticity(u)}
+    rho, u = macroscopic_observables(sim.f)                       # rho now needed too
+    omega = vorticity(u)                                          # vorticity
+    speed = np.hypot(u[0], u[1])                                 # |u| field
+    f_eq = equilibrium(rho, u)                                   # local equilibrium
+    noneq = np.sqrt(np.sum((sim.f - f_eq) ** 2, axis=0))         # ||f - f_eq||_2 over 9 pops
+    return {
+        "velocity": u,                                           # unchanged
+        "vorticity": omega,                                      # unchanged
+        "okubo_weiss": okubo_weiss(u),                           # W = s^2 - omega^2
+        "speed": speed,                                          # peak speeds decay with the flow
+        "enstrophy_density": 0.5 * omega ** 2,                   # local enstrophy per cell
+        "non_equilibrium": noneq,                                # zero at step 0 by construction
+    }
 
 
 def finalize(sim, history, snapshots, cfg, outdir):
-    """Save cell-colored vorticity/u_x/u_y PNGs plus the KE/enstrophy history plot."""
+    """Save cell-colored vorticity/Okubo-Weiss/speed/enstrophy-density/non-equilibrium/
+    u_x/u_y PNGs plus the KE/enstrophy history plot; vorticity and Okubo-Weiss use
+    symmetric color limits shared across all snapshots for frame comparability."""
     from .. import plotting
 
     steps = snapshots["step"]
+    omega_lim = max(np.max(np.abs(snapshots["vorticity"][idx])) for idx in range(len(steps)))  # shared +/- limit for omega
+    ow_lim = max(np.max(np.abs(snapshots["okubo_weiss"][idx])) for idx in range(len(steps)))     # shared +/- limit for W
     for idx, step in enumerate(steps):
-        for name, field, label, cmap in (
-            ("vorticity", snapshots["vorticity"][idx], "omega", "RdBu_r"),
-            ("velocity_x", snapshots["velocity"][idx][0], "u_x", "coolwarm"),
-            ("velocity_y", snapshots["velocity"][idx][1], "u_y", "coolwarm"),
+        for name, field, label, cmap, vlim in (
+            ("vorticity", snapshots["vorticity"][idx], "omega", "RdBu_r", omega_lim),
+            ("okubo_weiss", snapshots["okubo_weiss"][idx], "W = s^2 - omega^2", "RdBu_r", ow_lim),
+            ("speed", snapshots["speed"][idx], "|u|", "viridis", None),
+            ("enstrophy_density", snapshots["enstrophy_density"][idx], "0.5*omega^2", "inferno", None),
+            ("non_equilibrium", snapshots["non_equilibrium"][idx], "|f - f_eq|", "plasma", None),
+            ("velocity_x", snapshots["velocity"][idx][0], "u_x", "coolwarm", None),
+            ("velocity_y", snapshots["velocity"][idx][1], "u_y", "coolwarm", None),
         ):
             plotting.save_heatmap(field, os.path.join(outdir, f"turb_{name}_{step}.png"),
-                                  f"{label} at step {step}", label, cmap=cmap)
+                                  f"{label} at step {step}", label, cmap=cmap, vlim=vlim)
     plotting.save_history(history, ["ke", "enstrophy"],
                           os.path.join(outdir, "turb_energy.png"),
                           "Decaying 2D turbulence")
-    print(f"saved 3 cell-colored field PNGs for each of {len(steps)} snapshots "
+    print(f"saved 7 cell-colored field PNGs (vorticity, okubo_weiss, speed, enstrophy_density, "
+          f"non_equilibrium, velocity_x, velocity_y) for each of {len(steps)} snapshots "
           f"(steps {', '.join(str(int(s)) for s in steps)}) and turb_energy.png in {outdir}")
