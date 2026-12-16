@@ -1,5 +1,5 @@
-"""Runner: executes a case module end-to-end and writes history, config, and
-snapshots to a fresh timestamped output directory."""
+"""Runner: executes a case module end-to-end and writes history, config, intermediate
+snapshot plots and the final-state dump to a fresh timestamped output directory."""
 import csv
 import json
 import os
@@ -26,24 +26,27 @@ def _unique_outdir(base):
 
 
 def run_case(case, cfg):
-    """Build the simulation from a case module, run cfg.steps, record diagnostics
-    and snapshots, write outputs. Returns (sim, history, snapshots)."""
-    sim = case.build(cfg)
-    outdir = _unique_outdir(cfg.outdir)
-    snapshot_every = getattr(cfg, "snapshot_every", None)
-    history, snapshots = [], {"step": []}
-    for step in range(0, cfg.steps + 1):
-        if step > 0:
+    """Build the simulation from a case module, run cfg.steps, record diagnostics,
+    write intermediate snapshots as plots only, dump the full state once at the
+    final step. Returns (sim, history, snapshots)."""
+    sim = case.build(cfg)  # build the case's simulation from its Config
+    outdir = _unique_outdir(cfg.outdir)  # fresh timestamped output directory
+    snapshot_every = getattr(cfg, "snapshot_every", None)  # optional intermediate-snapshot cadence
+    history, snapshots = [], {"step": []}  # history rows; snapshots now hold the final frame only
+    for step in range(0, cfg.steps + 1):  # step 0 through the final step inclusive
+        if step > 0:  # nothing to advance before the first observation
             sim.step()                                # collide -> revert solids -> stream -> boundaries
-        if step == 0 or step % cfg.log_every == 0 or step == cfg.steps:
-            row = {"step": step, **case.diagnostics(sim)}
-            history.append(row)
-            print("  ".join(f"{k}={_format_log_value(v)}" for k, v in row.items()))
-        if hasattr(case, "snapshot") and (step == 0 or step == cfg.steps
-                                          or (snapshot_every and step % snapshot_every == 0)):
-            snapshots["step"].append(step)
-            for name, arr in case.snapshot(sim).items():
-                snapshots.setdefault(name, []).append(np.asarray(arr))
+        if step == 0 or step % cfg.log_every == 0 or step == cfg.steps:  # logging schedule
+            row = {"step": step, **case.diagnostics(sim)}  # diagnostics row for this step
+            history.append(row)  # keep the row for history.csv
+            print("  ".join(f"{k}={_format_log_value(v)}" for k, v in row.items()))  # console log line
+        if cfg.plot and hasattr(case, "plot_snapshot") and step != cfg.steps \
+                and (step == 0 or (snapshot_every and step % snapshot_every == 0)):
+            case.plot_snapshot(sim, step, outdir)  # intermediate step: PNG plots only, no field dumps
+    if hasattr(case, "snapshot"):  # the single full field capture happens at the final step
+        snapshots["step"].append(cfg.steps)  # record the final step index
+        for name, arr in case.snapshot(sim).items():  # derived fields of the final state
+            snapshots.setdefault(name, []).append(np.asarray(arr))  # store the single final frame
     with open(os.path.join(outdir, "history.csv"), "w", newline="") as fh:
         csv.DictWriter(fh, fieldnames=history[0].keys()).writerows(history)
     with open(os.path.join(outdir, "config.json"), "w") as fh:

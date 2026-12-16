@@ -7,7 +7,7 @@ import numpy as np  # FFT-based spectral initial condition
 
 from ..core import equilibrium, macroscopic_observables  # f_eq and rho, u from f
 from ..simulation import Simulation  # sim object built in build()
-from .base import CaseConfig  # shared run-control fields
+from .base import CaseConfig, reynolds_number  # shared run-control fields and the Re helper
 from .fields import okubo_weiss, periodic_diagnostics as diagnostics, vorticity  # shared periodic-field physics
 
 @dataclass
@@ -57,8 +57,7 @@ def build(cfg):
 
 def snapshot(sim):
     """Velocity, vorticity, Okubo-Weiss, speed, enstrophy density and
-    non-equilibrium fields, captured by the runner at step 0, every
-    cfg.snapshot_every steps, and the final step."""
+    non-equilibrium fields, captured by the runner at the final step only."""
     rho, u = macroscopic_observables(sim.f)                       # rho now needed too
     omega = vorticity(u)                                          # vorticity
     speed = np.hypot(u[0], u[1])                                 # |u| field
@@ -74,12 +73,35 @@ def snapshot(sim):
     }
 
 
+def plot_snapshot(sim, step, outdir):
+    """Save the cell-colored PNGs of one intermediate step: plots only, no field
+    dumps (the runner calls this at step 0 and every cfg.snapshot_every steps
+    when --plot is given; matplotlib stays out of the runtime path otherwise)."""
+    from .. import plotting  # lazy: only imported under --plot
+
+    fields = snapshot(sim)  # reuse the field definitions of the final capture
+    for name, field, label, cmap in (
+        ("vorticity", fields["vorticity"], "omega", "RdBu_r"),
+        ("okubo_weiss", fields["okubo_weiss"], "W = s^2 - omega^2", "RdBu_r"),
+        ("speed", fields["speed"], "|u|", "viridis"),
+        ("enstrophy_density", fields["enstrophy_density"], "0.5*omega^2", "inferno"),
+        ("non_equilibrium", fields["non_equilibrium"], "|f - f_eq|", "plasma"),
+        ("velocity_x", fields["velocity"][0], "u_x", "coolwarm"),
+        ("velocity_y", fields["velocity"][1], "u_y", "coolwarm"),
+    ):
+        plotting.save_heatmap(field, os.path.join(outdir, f"turb_{name}_{step}.png"),
+                              f"{label} at step {step}", label, cmap=cmap)  # per-step PNG, auto-scaled colors
+
+
 def finalize(sim, history, snapshots, cfg, outdir):
-    """Save cell-colored vorticity/Okubo-Weiss/speed/enstrophy-density/non-equilibrium/
-    u_x/u_y PNGs plus the KE/enstrophy history plot; vorticity and Okubo-Weiss use
-    symmetric color limits shared across all snapshots for frame comparability."""
+    """Print the Reynolds numbers, then save the final-step cell-colored
+    vorticity/Okubo-Weiss/speed/enstrophy-density/non-equilibrium/u_x/u_y PNGs
+    plus the KE/enstrophy history plot."""
     from .. import plotting
 
+    re_rms, re_peak = reynolds_number(sim, cfg.u0, cfg.nx / cfg.k_cut)  # decaying-turbulence convention: L = nx/k_cut is the seed-eddy scale
+    print(f"Re (rms) = {re_rms:.1f}, Re (peak) = {re_peak:.1f}  "
+          f"[nu = {sim.nu:.4f}, L = {cfg.nx / cfg.k_cut:.1f}]")  # Re of the run, in lattice units
     steps = snapshots["step"]
     omega_lim = max(np.max(np.abs(snapshots["vorticity"][idx])) for idx in range(len(steps)))  # shared +/- limit for omega
     ow_lim = max(np.max(np.abs(snapshots["okubo_weiss"][idx])) for idx in range(len(steps)))     # shared +/- limit for W

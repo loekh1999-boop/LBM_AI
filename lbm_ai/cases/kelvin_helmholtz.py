@@ -53,10 +53,25 @@ def build(cfg):
 
 
 def snapshot(sim):
-    """Velocity and vorticity fields, captured by the runner at step 0, every
-    cfg.snapshot_every steps, and the final step."""
+    """Velocity and vorticity fields, captured by the runner at the final step only."""
     _, u = macroscopic_observables(sim.f)
     return {"velocity": u, "vorticity": vorticity(u)}
+
+
+def plot_snapshot(sim, step, outdir):
+    """Save the cell-colored PNGs of one intermediate step: plots only, no field
+    dumps (the runner calls this at step 0 and every cfg.snapshot_every steps
+    when --plot is given; matplotlib stays out of the runtime path otherwise)."""
+    from .. import plotting  # lazy: only imported under --plot
+
+    fields = snapshot(sim)  # reuse the field definitions of the final capture
+    for name, field, label, cmap in (
+        ("vorticity", fields["vorticity"], "omega", "RdBu_r"),
+        ("velocity_x", fields["velocity"][0], "u_x", "coolwarm"),
+        ("velocity_y", fields["velocity"][1], "u_y", "coolwarm"),
+    ):
+        plotting.save_heatmap(field, os.path.join(outdir, f"kh_{name}_{step}.png"),
+                              f"{label} at step {step}", label, cmap=cmap)  # per-step PNG, auto-scaled colors
 
 
 def finalize(sim, history, snapshots, cfg, outdir):
